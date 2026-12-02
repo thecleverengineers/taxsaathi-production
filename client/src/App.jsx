@@ -23,6 +23,7 @@ import SupportPage from './pages/SupportPage';
 import ProfilePage from './pages/ProfilePage';
 import { AboutPage, CalculatorPage, ContactPage, LegalPage } from './pages/PublicPages';
 import { AdminAuditPage, AdminContentPage, AdminNotificationsPage, AdminPartnersPage, AdminPaymentSettingsPage, AdminReportsPage, AdminServicesPage, AdminUsersPage, ExecutivePayoutsPage } from './pages/AdminPages';
+import AdminServiceDetailPage from './pages/AdminServiceDetailPage';
 import { AdminExecutiveDetailPage, AdminExecutivesPage, AdminIntelligencePage, AdminLeadDetailPage, AdminManagementPage, AdminMarketingPage, AdminNotificationWorkflowsPage, AdminPartnerProfilePage, AdminUserDetailPage } from './pages/AdminAdvancedPages';
 import AdvancedAdminPage from './pages/AdvancedAdminPage';
 
@@ -78,6 +79,7 @@ export default function App() {
       <Route path="/admin/orders/:id" element={<Protected roles={['admin', 'manager', 'executive']}><OrderDetailPage /></Protected>} />
       <Route path="/admin/users" element={<Protected roles={['admin', 'manager']}><AdminUsersPage /></Protected>} />
       <Route path="/admin/users/:id" element={<Protected roles={['admin', 'manager']}><AdminUserDetailPage /></Protected>} />
+      <Route path="/admin/services/:id" element={<Protected roles={['admin', 'manager']}><AdminServiceDetailPage /></Protected>} />
       <Route path="/admin/services" element={<Protected roles={['admin', 'manager']}><AdminServicesPage /></Protected>} />
       <Route path="/admin/partners" element={<Protected roles={['admin', 'manager']}><AdminPartnersPage /></Protected>} />
       <Route path="/admin/partners/:id" element={<Protected roles={['admin', 'manager']}><AdminPartnerProfilePage /></Protected>} />
