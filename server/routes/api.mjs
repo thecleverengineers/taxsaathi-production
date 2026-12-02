@@ -2834,7 +2834,7 @@ async function adminPartnerDetail(store, id) {
   const completed = partner.orders.filter((row) => ['completed', 'approved'].includes(String(row.order_status || row.status || '').toLowerCase())).length;
   const pending = total - completed;
   const paid = partner.orders.filter((row) => ['paid', 'approved', 'verified'].includes(String(row.payment_status || '').toLowerCase())).length;
-  return { ...partner, workflow: { activity, tasks, subscriptions, subscription_requests }, payments, invoices, outlook: operationalOutlook({ pending, completed, total, paid }) };
+  return { ...partner, workflow: { activity, tasks, subscriptions, subscription_requests: subscriptionRequests }, payments, invoices, outlook: operationalOutlook({ pending, completed, total, paid }) };
 }
 
 router.get('/admin/partners/:id/workspace', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
