@@ -1,3 +1,8 @@
+export function isExecutiveRole(role) {
+  return String(role?.slug || '').trim().toLowerCase() === 'executive'
+    || String(role?.name || '').trim().toLowerCase() === 'executive';
+}
+
 export const permissionCatalog = [
   ['users.view', 'View users', 'Users'],
   ['users.create', 'Create users', 'Users'],
@@ -42,10 +47,7 @@ const defaults = {
     'users.view', 'corporates.*', 'cases.*', 'documents.*', 'billing.view', 'payments.*',
     'services.*', 'reports.*', 'tasks.*', 'notifications.*', 'support.*', 'audit.view', 'settings.manage'
   ],
-  executive: [
-    'corporates.view', 'cases.view', 'cases.edit', 'documents.view', 'documents.upload',
-    'documents.verify', 'payments.view', 'reports.view', 'tasks.*', 'notifications.view', 'support.*'
-  ],
+
   partners: ['services.view', 'cases.view', 'documents.view', 'payments.view', 'tasks.*', 'support.*', 'notifications.view'],
   partner: ['services.view', 'cases.view', 'documents.view', 'payments.view', 'tasks.*', 'support.*', 'notifications.view'],
   client: ['services.view', 'cases.view', 'documents.view', 'documents.upload', 'payments.view', 'support.*', 'notifications.view']
@@ -65,6 +67,7 @@ function parsePermissionList(value) {
 }
 
 export function rolePermissions(role) {
+  if (isExecutiveRole(role)) return [];
   const configured = parsePermissionList(role?.permissions_json ?? role?.permissions);
   if (configured.length) return configured.map((item) => String(item).trim()).filter(Boolean);
   return defaults[String(role?.slug || '').toLowerCase()] || [];
