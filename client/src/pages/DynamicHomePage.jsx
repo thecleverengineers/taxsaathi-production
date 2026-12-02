@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, assetUrl } from '../lib/api';
-import { money } from '../lib/format';
 import { DEFAULT_HOME, normalizeHome } from '../lib/home-config';
 import Icon from '../components/Icons';
 import './home-premium.css';
@@ -29,30 +28,11 @@ function SectionHeading({ section: s, action = false }) {
     {action && s.actionLabel && <Action to={s.actionLink || '/services'} className="ts-home-text-link">{s.actionLabel} <GoldArrow /></Action>}
   </div>;
 }
-function ServiceCard({ service }) {
-  const image = service.icon_url || service.category?.image_url;
-  return <article className="ts-home-service-card">
-    <Link to={'/services/' + service.slug} className="ts-home-service-cover" aria-label={'View ' + service.title}>
-      {image ? <img src={assetUrl(image)} alt="" loading="lazy" /> : <span className="ts-home-service-fallback"><Icon name="briefcase" size={34} /></span>}
-      <span className="ts-home-service-open"><GoldArrow /></span>
-    </Link>
-    <div className="ts-home-service-body">
-      <span className="ts-home-service-type">{service.category?.title || service.service_category || 'Professional service'}</span>
-      <h3><Link to={'/services/' + service.slug}>{service.title}</Link></h3>
-      <p>{service.excerpt || 'Structured service delivery with clear requirements and transparent progress.'}</p>
-      <div className="ts-home-service-bottom">
-        <span className="ts-home-service-fee">{service.filing_fee == null ? 'Ask for pricing' : money(service.filing_fee)}</span>
-        <Link to={'/services/' + service.slug}>Details <GoldArrow size={15} /></Link>
-      </div>
-    </div>
-  </article>;
-}
 export default function DynamicHomePage() {
   const [data, setData] = useState({});
   const [heroIndex, setHeroIndex] = useState(0);
   const [editorialIndex, setEditorialIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
-  const [loading, setLoading] = useState(true);
   const touchStart = useRef(null);
   const preview = new URLSearchParams(window.location.search).get('home_preview') === '1';
   useEffect(() => {
@@ -66,8 +46,7 @@ export default function DynamicHomePage() {
       }
       return payload;
     }).then((payload) => { if (active) setData(payload || {}); })
-      .catch(() => { if (active) setData({}); })
-      .finally(() => { if (active) setLoading(false); });
+      .catch(() => { if (active) setData({}); });
     return () => { active = false; };
   }, [preview]);
   const home = normalizeHome(data.homeContent);
@@ -82,7 +61,6 @@ export default function DynamicHomePage() {
   const chosenEditorialIndex = editorialIndex % editorialSlides.length;
   const currentHero = heroSlides[chosenHeroIndex];
   const selected = editorialSlides[chosenEditorialIndex];
-  const featuredServices = (data.featured?.length ? data.featured : data.services || []).slice(0, Math.min(12, Math.max(1, Number(config('services').limit) || 6)));
   const categories = data.categories || [];
   const showHeroCategories = config('categories').enabled !== false;
   const testimonials = (data.testimonials || []).slice(0, Math.min(12, Math.max(1, Number(config('testimonials').limit) || 3)));
@@ -195,18 +173,6 @@ export default function DynamicHomePage() {
         </div>
       </div>
     </section>,
-    services: <section className="ts-home-section ts-home-services">
-      <div className="container-wide">
-        <SectionHeading section={config('services')} action />
-        {featuredServices.length ? <div className="ts-home-services-grid">{featuredServices.map((service) => <ServiceCard key={service.id} service={service} />)}</div>
-          : <div className="ts-home-empty"><Icon name="briefcase" size={28} />
-            <h3>{loading ? 'Loading available services…' : 'Explore our service catalogue'}</h3>
-            <p>{loading ? 'Fetching the latest service information.' : 'Browse the full range of tax and compliance support.'}</p>
-            <Link className="ts-home-text-link" to="/services">Browse services <GoldArrow /></Link>
-          </div>}
-      </div>
-    </section>,
-    categories: null,
     editorial: <section className="ts-home-section ts-home-editorial">
       <div className="container-wide ts-home-editorial-grid">
         <div className="ts-home-editorial-image">

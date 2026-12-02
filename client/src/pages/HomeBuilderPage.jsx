@@ -7,7 +7,6 @@ const sectionMeta = {
   hero: { eyebrow: 'Homepage carousel', help: 'Add, remove, reorder and upload separate images or videos for each hero slide.', fields: [['autoplayMs', 'Slide rotation (milliseconds)', 'number'], ['assuranceOne', 'Assurance 1'], ['assuranceTwo', 'Assurance 2'], ['assuranceThree', 'Assurance 3']] },
   trust: { eyebrow: 'Value propositions', fields: [['title', 'Section title'], ['description', 'Supporting line']] },
   video: { eyebrow: 'Promotional media', fields: [['eyebrow', 'Overline'], ['title', 'Headline'], ['accent', 'Emphasised headline'], ['description', 'Description', 'textarea'], ['mediaUrl', 'Video URL', 'video'], ['posterUrl', 'Poster image', 'image'], ['ctaLabel', 'Button label'], ['ctaLink', 'Button link'], ['supportingText', 'Trust message'], ['caption', 'Video footer label'], ['metadata', 'Video footer metadata']] },
-  services: { eyebrow: 'Live catalogue', help: 'Cards and prices come directly from Admin → Services. This section controls the presentation.', fields: [['eyebrow', 'Overline'], ['title', 'Headline'], ['description', 'Description', 'textarea'], ['actionLabel', 'View all label'], ['actionLink', 'View all link'], ['limit', 'Number of services (1–12)', 'number']] },
   categories: { eyebrow: 'Hero carousel categories', help: 'All active service categories appear as clickable links in the homepage carousel. Use this visibility switch to show or hide them.', fields: [] },
   editorial: { eyebrow: 'Image and text highlights', fields: [['ctaLabel', 'Button label'], ['ctaLink', 'Button link'], ['autoplayMs', 'Rotation (milliseconds)', 'number']] },
   workflow: { eyebrow: 'Customer journey', fields: [['eyebrow', 'Overline'], ['title', 'Headline'], ['accent', 'Emphasised headline'], ['description', 'Description', 'textarea'], ['ctaLabel', 'Button label'], ['ctaLink', 'Button link'], ['illustrationTitle', 'Dashboard illustration title'], ['illustrationDescription', 'Dashboard illustration subtitle'], ['illustrationStageOne', 'Diagram stage 1'], ['illustrationStageTwo', 'Diagram stage 2'], ['illustrationStageThree', 'Diagram stage 3'], ['illustrationFooter', 'Diagram footer'], ['illustrationFloatOne', 'Diagram callout 1'], ['illustrationFloatTwo', 'Diagram callout 2']] },
@@ -155,7 +154,7 @@ export default function HomeBuilderPage() {
             </div>
           </div>;
         })}
-        <p className="home-builder-side-note">Featured services, categories, FAQs and reviews still use the existing live database records.</p>
+        <p className="home-builder-side-note">Categories, FAQs and reviews still use the existing live database records.</p>
       </aside>
       <main className="home-builder-main">
         <div className="home-builder-section-top"><div><span className="home-builder-overline">{descriptor.eyebrow}</span><h2>{HOME_SECTIONS.find((item) => item[0] === selected)?.[1]}</h2>

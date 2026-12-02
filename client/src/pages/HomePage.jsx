@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, assetUrl } from '../lib/api';
-import { money } from '../lib/format';
 import Icon from '../components/Icons';
 import './home-premium.css';
 import './home-carousel.css';
@@ -27,32 +26,10 @@ const editorialSlides = [
   }
 ];
 
-const emptyHomeData = { services: [], featured: [], categories: [], faqs: [], testimonials: [], settings: {} };
+const emptyHomeData = { categories: [], faqs: [], testimonials: [], settings: {} };
 
 function GoldArrow({ size = 17 }) {
   return <Icon name="arrow" size={size} />;
-}
-
-function ServiceCard({ service }) {
-  const image = service.icon_url || service.category?.image_url;
-  return (
-    <article className="ts-home-service-card">
-      <Link to={'/services/' + service.slug} className="ts-home-service-cover" aria-label={'View ' + service.title}>
-        {image ? <img src={assetUrl(image)} alt="" loading="lazy" /> :
-          <span className="ts-home-service-fallback"><Icon name="briefcase" size={34} /></span>}
-        <span className="ts-home-service-open"><GoldArrow /></span>
-      </Link>
-      <div className="ts-home-service-body">
-        <span className="ts-home-service-type">{service.category?.title || service.service_category || 'Professional service'}</span>
-        <h3><Link to={'/services/' + service.slug}>{service.title}</Link></h3>
-        <p>{service.excerpt || 'Structured service delivery with clear requirements and transparent progress.'}</p>
-        <div className="ts-home-service-bottom">
-          <span className="ts-home-service-fee">{service.filing_fee == null ? 'Ask for pricing' : money(service.filing_fee)}</span>
-          <Link to={'/services/' + service.slug}>Details <GoldArrow size={15} /></Link>
-        </div>
-      </div>
-    </article>
-  );
 }
 
 const heroSlides = [
@@ -108,14 +85,12 @@ export default function HomePage() {
   const [heroSlide, setHeroSlide] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const heroTouchStart = useRef(null);
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     api('/public/home')
       .then((payload) => { if (active) setData(payload && typeof payload === 'object' ? payload : emptyHomeData); })
-      .catch(() => { if (active) setData(emptyHomeData); })
-      .finally(() => { if (active) setIsLoading(false); });
+      .catch(() => { if (active) setData(emptyHomeData); });
     return () => { active = false; };
   }, []);
 
@@ -149,7 +124,6 @@ export default function HomePage() {
     text: settings['hero_slide_' + (index + 1) + '_text'] || item.text,
     eyebrow: settings['hero_slide_' + (index + 1) + '_eyebrow'] || item.eyebrow
   }));
-  const featuredServices = (data.featured?.length ? data.featured : data.services || []).slice(0, 6);
   const categories = (data.categories || []).slice(0, 8);
   const testimonials = (data.testimonials || []).slice(0, 3);
   const faqs = (data.faqs || []).slice(0, 6);
@@ -258,26 +232,6 @@ export default function HomePage() {
               <span>00:10 · FULL HD · UNMUTE TO HEAR AUDIO</span>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="ts-home-section ts-home-services">
-        <div className="container-wide">
-          <SectionHeading eyebrow="OUR SERVICES" title="Expert help, without the complexity."
-            description="Explore available tax, filing, and business compliance services. Select a service to review details and requirements."
-            action="All services" href="/services" />
-          {featuredServices.length > 0 ? (
-            <div className="ts-home-services-grid">
-              {featuredServices.map((service) => <ServiceCard key={service.id} service={service} />)}
-            </div>
-          ) : (
-            <div className="ts-home-empty">
-              <Icon name="briefcase" size={28} />
-              <h3>{isLoading ? 'Loading available services…' : 'Explore our service catalogue'}</h3>
-              <p>{isLoading ? 'Fetching the latest service information.' : 'Browse the full range of tax and compliance support.'}</p>
-              <Link className="ts-home-text-link" to="/services">Browse services <GoldArrow /></Link>
-            </div>
-          )}
         </div>
       </section>
 
