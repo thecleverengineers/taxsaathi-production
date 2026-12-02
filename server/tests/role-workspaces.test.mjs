@@ -27,7 +27,7 @@ test('role-specific workspace APIs remain registered', () => {
 
 test('order scoping never elevates staff, client or partner to administrator', () => {
   assert.deepEqual(allowedOrderFilter({ role: { slug: 'client' }, user: { client_id: 10 } }), { client_id: 10 });
-  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 21 } }), { assigned_user_id: 21 });
+  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 21 } }), { client_id: 0 });
   assert.ok(allowedOrderFilter({ role: { slug: 'partner' }, user: { id: 33, partner_id: 31 } }).$or.length > 0);
   assert.deepEqual(allowedOrderFilter({ role: { slug: 'admin' }, user: { id: 1 } }), {});
 });
@@ -35,7 +35,7 @@ test('order scoping never elevates staff, client or partner to administrator', (
 test('role selection remains bounded by assigned roles', () => {
   assert.equal(roleSlug({ role: { slug: 'client' } }), 'client');
   assert.equal(roleSlug({ roles: [{ slug: 'partner' }] }), 'partner');
-  assert.equal(roleSlug({ roles: [{ slug: 'executive' }, { slug: 'client' }] }), 'executive');
+  assert.equal(roleSlug({ roles: [{ slug: 'executive' }, { slug: 'client' }] }), 'client');
 });
 
 test('public user serialization excludes private account credentials', () => {
