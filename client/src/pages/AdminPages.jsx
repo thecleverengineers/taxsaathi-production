@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../components/AuthContext';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, assetUrl } from '../lib/api';
 import Icon from '../components/Icons';
