@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import Icon from '../components/Icons';
@@ -33,14 +33,14 @@ export default function AdminClientDetailPage() {
   const pendingPayments = orders.filter((order) => !['paid', 'approved', 'verified'].includes(String(order.payment_status || '').toLowerCase())).length;
   const displayName = client.company_name || client.name || 'Client';
 
-  const orderColumns = useMemo(() => [
+  const orderColumns = [
     { key: 'order_no', label: 'Order', render: (order) => <Link className="table-primary" to={`/admin/orders/${order.id}`}>{order.order_no || `#${order.id}`}</Link> },
     { key: 'service', label: 'Service', render: (order) => order.service || 'Tax service' },
     { key: 'status', label: 'Status', render: (order) => <StatusBadge value={order.status || 'submitted'} /> },
     { key: 'payment_status', label: 'Payment', render: (order) => <StatusBadge value={order.payment_status || 'pending'} /> },
     { key: 'amount', label: 'Amount', render: (order) => money(order.amount) },
     { key: 'created_at', label: 'Created', render: (order) => dateLabel(order.created_at) }
-  ], []);
+  ];
 
   return <div className="workspace-page">
     <PageIntro eyebrow="Client management" title={displayName} text="Client profile and service order history."
