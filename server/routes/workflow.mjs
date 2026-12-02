@@ -12,7 +12,6 @@ const authenticate = authRequired((request) => request.app.locals.store);
 const guard = (...roles) => [authenticate, allowRoles(...roles)];
 const isAdmin = (auth) => ['admin', 'manager'].includes(roleSlug(auth));
 const isPartner = (auth) => ['partner', 'partners'].includes(roleSlug(auth));
-const isExecutive = (auth) => roleSlug(auth) === 'executive';
 const positiveId = (raw) => {
   const id = Number(raw);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -79,12 +78,11 @@ function clientPublicFields(row) {
 function accessibleClientFilter(auth) {
   if (isAdmin(auth)) return {};
   if (isPartner(auth)) return { partner_id: { $in: ownPartnerIds(auth) } };
-  if (isExecutive(auth)) return null;
   return { id: Number(auth.user.client_id || 0) };
 }
 
 // Role-scoped operational dashboard. No private notes, tax IDs or passwords are returned.
-router.get('/overview', authenticate, asyncRoute(async (req, res) => {
+router.get('/overview', ...guard('admin', 'manager'), asyncRoute(async (req, res) => {
   const store = req.app.locals.store;
   const orders = await store.find('orders', allowedOrderFilter(req.auth), { sort: { id: -1 }, limit: 1500 });
   const today = isoNow().slice(0, 10);
@@ -108,7 +106,7 @@ router.get('/overview', authenticate, asyncRoute(async (req, res) => {
     })) });
 }));
 
-router.get('/tasks', authenticate, asyncRoute(async (req, res) => {
+router.get('/tasks', ...guard('admin', 'manager'), asyncRoute(async (req, res) => {
   const store = req.app.locals.store;
   const orders = await store.find('orders', allowedOrderFilter(req.auth), { sort: { id: -1 }, limit: 500 });
   const [services, clients] = await Promise.all([store.find('services', {}), store.find('clients', {})]);
@@ -131,12 +129,7 @@ router.get('/clients', authenticate, asyncRoute(async (req, res) => {
     const clients = await store.find('clients', filter, { sort: { id: -1 }, limit: 500 });
     return res.json({ ok: true, clients: clients.map(clientPublicFields) });
   }
-  if (isExecutive(req.auth)) {
-    const assigned = await store.find('orders', { assigned_user_id: actorId(req) }, { limit: 500 });
-    const ids = [...new Set(assigned.map((order) => Number(order.client_id)).filter((id) => id > 0))];
-    const clients = ids.length ? await store.find('clients', { id: { $in: ids } }) : [];
-    return res.json({ ok: true, clients: clients.map(clientPublicFields) });
-  }
+
   return error(res, 'Client access is not allowed.', 403);
 }));
 
@@ -217,7 +210,7 @@ router.patch('/orders/:id/plan', ...guard('admin', 'manager'), asyncRoute(async 
 router.get('/orders/:id/plan', authenticate, asyncRoute(async (req, res) => {
   const order = await scopedOrder(req);
   if (!order) return error(res, 'Order not found.', 404);
-  const permitted = isAdmin(req.auth) || (isExecutive(req.auth) && Number(order.assigned_user_id) === actorId(req));
+  const permitted = isAdmin(req.auth);
   const instructions = permitted
     ? await req.app.locals.store.findOne('order_workflow_details', { order_id: Number(order.id) })
     : null;
@@ -227,7 +220,7 @@ router.get('/orders/:id/plan', authenticate, asyncRoute(async (req, res) => {
 router.get('/orders/:id/internal-notes', authenticate, asyncRoute(async (req, res) => {
   const order = await scopedOrder(req);
   if (!order) return error(res, 'Order not found.', 404);
-  if (!isAdmin(req.auth) && !(isExecutive(req.auth) && Number(order.assigned_user_id) === actorId(req))) return error(res, 'Internal notes are restricted to authorised staff.', 403);
+  if (!isAdmin(req.auth)) return error(res, 'Internal notes are restricted to authorised staff.', 403);
   const notes = await req.app.locals.store.find('order_internal_notes', { order_id: Number(order.id) }, { sort: { id: 1 }, limit: 250 });
   res.json({ ok: true, notes });
 }));
@@ -235,7 +228,7 @@ router.get('/orders/:id/internal-notes', authenticate, asyncRoute(async (req, re
 router.post('/orders/:id/internal-notes', authenticate, asyncRoute(async (req, res) => {
   const order = await scopedOrder(req);
   if (!order) return error(res, 'Order not found.', 404);
-  if (!isAdmin(req.auth) && !(isExecutive(req.auth) && Number(order.assigned_user_id) === actorId(req))) return error(res, 'Internal notes are restricted to authorised staff.', 403);
+  if (!isAdmin(req.auth)) return error(res, 'Internal notes are restricted to authorised staff.', 403);
   const text = safeText(req.body.note, 3000);
   if (!text) return error(res, 'Write a note first.', 422);
   const store = req.app.locals.store;
