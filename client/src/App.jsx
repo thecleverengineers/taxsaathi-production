@@ -16,6 +16,7 @@ import CorporateWorkspacePage from './pages/CorporateWorkspacePage';
 import PartnerJobsPage from './pages/PartnerJobsPage';
 import WorkflowBoardPage, { StaffWorkloadPage } from './pages/WorkflowBoardPage';
 import ClientDirectoryPage from './pages/ClientDirectoryPage';
+import AdminClientDetailPage from './pages/AdminClientDetailPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderDetailPage from './pages/OrderDetailPage';
 import PaymentPage from './pages/PaymentPage';
@@ -74,6 +75,7 @@ export default function App() {
       <Route path="/admin/workflow" element={<Protected roles={['admin','manager']}><WorkflowBoardPage /></Protected>} />
       <Route path="/staff/workflow" element={<Protected roles={['executive']}><WorkflowBoardPage /></Protected>} />
       <Route path="/admin/clients" element={<Protected roles={['admin','manager']}><ClientDirectoryPage /></Protected>} />
+      <Route path="/admin/clients/:id" element={<Protected roles={['admin','manager']}><AdminClientDetailPage /></Protected>} />
       <Route path="/admin/staff" element={<Protected roles={['admin','manager']}><StaffWorkloadPage /></Protected>} />
       <Route path="/admin/orders" element={<Protected roles={['admin', 'manager', 'executive']}><OrdersPage /></Protected>} />
       <Route path="/admin/orders/:id" element={<Protected roles={['admin', 'manager', 'executive']}><OrderDetailPage /></Protected>} />

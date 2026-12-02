@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
 import { PageIntro, PageLoader, EmptyState } from '../components/Ui';
 import Icon from '../components/Icons';
@@ -7,6 +7,7 @@ import { dateLabel } from '../lib/format';
 
 const blank = {name:'',client_type:'individual',company_name:'',contact_person:'',email:'',phone:''};
 export default function ClientDirectoryPage() {
+  const isAdminDirectory = useLocation().pathname.startsWith('/admin/clients');
   const [clients,setClients] = useState(null);
   const [editing,setEditing] = useState(null);
   const [form,setForm] = useState(blank);
@@ -33,7 +34,7 @@ export default function ClientDirectoryPage() {
     <div className="filter-panel"><div className="search-field compact"><Icon name="search" size={17}/><input placeholder="Search name, company, email or phone…" value={search} onChange={(e)=>setSearch(e.target.value)} aria-label="Search clients"/></div><span className="result-count">{rows.length} clients</span></div>
     {rows.length?<section className="panel workflow-panel"><div className="table-scroll"><table className="data-table">
       <thead><tr><th>Client</th><th>Type</th><th>Contact</th><th>Added</th><th>Action</th></tr></thead>
-      <tbody>{rows.map((row)=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.company_name}</small></td><td>{row.client_type||'individual'}</td><td>{row.email||'—'}<small>{row.phone}</small></td><td>{dateLabel(row.created_at)}</td><td><div className="inline-actions"><button className="button light small" onClick={()=>edit(row)}>Edit</button><Link className="button light small" to="/services">New work</Link></div></td></tr>)}</tbody>
+      <tbody>{rows.map((row)=><tr key={row.id}><td>{isAdminDirectory?<Link className="table-primary" to={`/admin/clients/${row.id}`}>{row.name||"Unnamed client"}</Link>:<strong>{row.name||"Unnamed client"}</strong>}<small>{row.company_name}</small></td><td>{row.client_type||'individual'}</td><td>{row.email||'—'}<small>{row.phone}</small></td><td>{dateLabel(row.created_at)}</td><td><div className="inline-actions">{isAdminDirectory&&<Link className="button light small" to={`/admin/clients/${row.id}`}>Details</Link>}<button className="button light small" onClick={()=>edit(row)}>Edit</button><Link className="button light small" to="/services">New work</Link></div></td></tr>)}</tbody>
     </table></div></section>:<EmptyState icon="users" title="No clients yet." text="Create a client profile before submitting their service work." action={<button className="button dark" onClick={()=>edit()}>Add client</button>}/>}
     {editing&&<div className="modal-backdrop" onClick={()=>setEditing(null)}><form className="modal-card workflow-modal" onSubmit={submit} onClick={(e)=>e.stopPropagation()}>
       <div className="panel-heading"><h3>{editing==='new'?'New client':'Edit client'}</h3><button type="button" className="icon-link" aria-label="Close" onClick={()=>setEditing(null)}><Icon name="close"/></button></div>
