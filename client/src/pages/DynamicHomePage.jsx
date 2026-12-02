@@ -9,6 +9,15 @@ import './home-carousel.css';
 import './home-dynamic.css';
 
 function GoldArrow({ size = 17 }) { return <Icon name="arrow" size={size} />; }
+function categoryIcon(title = '') {
+  const value = String(title).toLowerCase();
+  if (/(gst|tax|itr|tds|account|filing)/.test(value)) return 'calculator';
+  if (/(company|business|registration|incorporation|roc|llp)/.test(value)) return 'briefcase';
+  if (/(dsc|digital signature|certificate|licen[cs]e|iso)/.test(value)) return 'shield';
+  if (/(trademark|brand|patent|copyright)/.test(value)) return 'tag';
+  if (/(compliance|audit|return|legal|dispute)/.test(value)) return 'check';
+  return 'file';
+}
 function Action({ to = '/services', children, className = '' }) {
   return /^https?:\/\//i.test(to)
     ? <a href={to} className={className} target="_blank" rel="noopener noreferrer">{children}</a>
@@ -74,7 +83,8 @@ export default function DynamicHomePage() {
   const currentHero = heroSlides[chosenHeroIndex];
   const selected = editorialSlides[chosenEditorialIndex];
   const featuredServices = (data.featured?.length ? data.featured : data.services || []).slice(0, Math.min(12, Math.max(1, Number(config('services').limit) || 6)));
-  const categories = (data.categories || []).slice(0, Math.min(12, Math.max(1, Number(config('categories').limit) || 8)));
+  const categories = data.categories || [];
+  const showHeroCategories = config('categories').enabled !== false;
   const testimonials = (data.testimonials || []).slice(0, Math.min(12, Math.max(1, Number(config('testimonials').limit) || 3)));
   const faqs = (data.faqs || []).slice(0, Math.min(12, Math.max(1, Number(config('faq').limit) || 6)));
   useEffect(() => {
@@ -118,6 +128,13 @@ export default function DynamicHomePage() {
           <span className="ts-image-hero-label">{currentHero.eyebrow}</span>
           <h1>{currentHero.title}<em>{currentHero.accent}</em></h1>
           <p className="ts-image-hero-description">{currentHero.description}</p>
+          {showHeroCategories && categories.length > 0 && <nav className="ts-image-hero-categories" aria-label="Explore service categories">
+            {categories.map((category) => <Link key={category.id}
+              to={'/services?category=' + encodeURIComponent(category.slug)} className="ts-image-hero-category">
+              <span className="ts-image-hero-category-icon"><Icon name={categoryIcon(category.title)} size={16} /></span>
+              <strong>{category.title}</strong><Icon name="chevronRight" size={15} />
+            </Link>)}
+          </nav>}
           <div className="ts-image-hero-actions">
             {currentHero.primaryLabel && <Action to={currentHero.primaryLink || '/services'} className="ts-home-button ts-home-button-gold">{currentHero.primaryLabel} <GoldArrow size={18} /></Action>}
             {currentHero.secondaryLabel && <Action to={currentHero.secondaryLink || '/auth'} className="ts-home-button ts-home-button-ghost">{currentHero.secondaryLabel} <GoldArrow size={17} /></Action>}
@@ -189,20 +206,7 @@ export default function DynamicHomePage() {
           </div>}
       </div>
     </section>,
-    categories: categories.length > 0 ? <section className="ts-home-section ts-home-categories">
-      <div className="container-wide">
-        <SectionHeading section={config('categories')} />
-        <div className="ts-home-categories-grid">
-          {categories.map((category) => <Link key={category.id}
-            to={'/services?category=' + encodeURIComponent(category.slug)} className="ts-home-category">
-            {category.image_url ? <img src={assetUrl(category.image_url)} alt="" loading="lazy" />
-              : <span className="ts-home-category-placeholder">{String(category.title || 'T').charAt(0)}</span>}
-            <span className="ts-home-category-shade" />
-            <span className="ts-home-category-copy"><strong>{category.title}</strong><small>Explore category <GoldArrow size={14} /></small></span>
-          </Link>)}
-        </div>
-      </div>
-    </section> : null,
+    categories: null,
     editorial: <section className="ts-home-section ts-home-editorial">
       <div className="container-wide ts-home-editorial-grid">
         <div className="ts-home-editorial-image">
@@ -282,6 +286,6 @@ export default function DynamicHomePage() {
   };
   return <div className="ts-home ts-home-dynamic">
     {data.previewMode && <div className="ts-home-preview-marker">ADMIN DRAFT PREVIEW — not published</div>}
-    {home.order.map((id) => config(id)?.enabled !== false ? <div className="ts-home-dynamic-slot" key={id}>{sections[id]}</div> : null)}
+    {home.order.map((id) => config(id)?.enabled !== false && sections[id] ? <div className="ts-home-dynamic-slot" key={id}>{sections[id]}</div> : null)}
   </div>;
 }

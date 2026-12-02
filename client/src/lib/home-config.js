@@ -1,6 +1,6 @@
 export const HOME_SECTIONS = [
   ['hero', 'Hero carousel'], ['trust', 'Trust highlights'], ['video', 'Homepage film'],
-  ['services', 'Featured services'], ['categories', 'Service categories'],
+  ['services', 'Featured services'], ['categories', 'Hero service categories'],
   ['editorial', 'Editorial carousel'], ['workflow', 'How it works'],
   ['testimonials', 'Testimonials'], ['faq', 'FAQs'], ['cta', 'Final call to action']
 ];
