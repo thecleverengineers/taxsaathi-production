@@ -86,19 +86,3 @@ export default function WorkflowBoardPage() {
     </form></div>}
   </div>;
 }
-
-export function StaffWorkloadPage() {
-  const [staff,setStaff] = useState(null);
-  useEffect(() => {Promise.all([api('/admin/assignees'),api('/workflow/tasks')]).then(([people,jobs]) => {
-    const tasks=jobs.tasks||[];
-    setStaff((people.assignees||[]).filter((person) => person.role==='executive').map((person) => {
-      const assigned=tasks.filter((job) => Number(job.assigned_user_id)===Number(person.id));
-      return {...person,total:assigned.length,active:assigned.filter((job) => !['completed','cancelled','rejected'].includes(job.status)).length,overdue:assigned.filter(isOverdue).length};
-    }));
-  }).catch(() => setStaff([]));},[]);
-  if(!staff) return <PageLoader label="Loading staff workload…"/>;
-  return <div className="workspace-page"><PageIntro eyebrow="Administration" title="Staff workload" text="View workloads, active work and overdue assignments. Reassign work from each job."/>
-    <section className="panel workflow-panel">{staff.length?<div className="table-scroll"><table className="data-table"><thead><tr><th>Staff</th><th>Active</th><th>Total</th><th>Overdue</th><th>Actions</th></tr></thead>
-    <tbody>{staff.map((person)=><tr key={person.id}><td><strong>{person.name}</strong><small>{person.email}</small></td><td>{person.active}</td><td>{person.total}</td><td><span className={person.overdue?'workflow-overdue':''}>{person.overdue}</span></td><td><Link className="button light small" to="/admin/workflow">Task board</Link></td></tr>)}</tbody></table></div>:<EmptyState icon="users" title="No staff accounts found"/>}</section>
-  </div>;
-}

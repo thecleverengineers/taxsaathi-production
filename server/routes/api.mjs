@@ -37,7 +37,7 @@ import { saveUpload, streamStoredFile, deleteStoredFile } from '../lib/file-stor
 import { rateLimit } from '../lib/rate-limit.mjs';
 import { runWorkflowReminders } from '../lib/workflow.mjs';
 import { recordAudit } from '../lib/audit.mjs';
-import { permissionCatalogRows } from '../lib/rbac.mjs';
+import { isExecutiveRole, permissionCatalogRows } from '../lib/rbac.mjs';
 import { dispatchWebPushNotifications, getVapidPublicKey, isTrustedPushEndpoint, isWebPushConfigured, normalizeWebPushSubscription } from '../lib/web-push.mjs';
 import workflowRouter from './workflow.mjs';
 import { HOME_DRAFT_KEY, HOME_PUBLISHED_KEY, parseHomeBuilder, validateHomeBuilder, upsertHomeSetting } from '../lib/home-builder.mjs';
@@ -238,11 +238,10 @@ function isGlobalRole(auth) {
 }
 
 async function getCommandCenterMetrics(store) {
-  const [totalUsers, activeUsers, corporateAccounts, executives, totalCases, completedCases, cancelledCases, rejectedCases, overdueCases, slaRiskCases, pendingDocuments, pendingApprovals, pendingPayments, outstandingInvoices, activeSubscriptions, expiringSubscriptions, securityAlerts, auditEvents, backupRuns] = await Promise.all([
+  const [totalUsers, activeUsers, corporateAccounts, totalCases, completedCases, cancelledCases, rejectedCases, overdueCases, slaRiskCases, pendingDocuments, pendingApprovals, pendingPayments, outstandingInvoices, activeSubscriptions, expiringSubscriptions, securityAlerts, auditEvents, backupRuns] = await Promise.all([
     store.count('users', {}),
     store.count('users', { is_active: 1 }),
     store.count('clients', { client_type: { $in: ['corporate', 'company', 'business'] } }),
-    store.count('users', { role_id: 3 }),
     store.count('orders', {}),
     store.count('orders', { status: 'completed' }),
     store.count('orders', { status: 'cancelled' }),
@@ -264,7 +263,6 @@ async function getCommandCenterMetrics(store) {
     total_users: totalUsers,
     active_users: activeUsers,
     corporate_accounts: corporateAccounts,
-    active_executives: executives,
     active_cases: Math.max(0, totalCases - completedCases - cancelledCases - rejectedCases),
     completed_cases: completedCases,
     overdue_cases: overdueCases,
@@ -608,16 +606,7 @@ async function getDashboard(store, request) {
         { label: 'Available services', value: allServices.filter((service) => asBool(service.is_active)).length, icon: 'services', tone: 'violet' },
         { label: 'Completed', value: orders.filter((order) => order.status === 'completed').length, icon: 'completed', tone: 'slate' }
       ]
-    : role === 'executive'
-      ? [
-          { label: 'Assigned cases', value: orders.length, icon: 'orders', tone: 'indigo' },
-          { label: 'Assigned value', value: money(revenue), icon: 'revenue', tone: 'cyan' },
-          { label: 'Paid / approved', value: money(paid), icon: 'paid', tone: 'emerald' },
-          { label: 'Unread alerts', value: unread, icon: 'notifications', tone: 'amber' },
-          { label: 'Assigned clients', value: new Set(orders.map((order) => Number(order.client_id)).filter(Boolean)).size, icon: 'users', tone: 'violet' },
-          { label: 'Completed', value: orders.filter((order) => order.status === 'completed').length, icon: 'completed', tone: 'slate' }
-        ]
-      : commonStats;
+    : commonStats;
 
   return {
     ok: true,
@@ -1379,13 +1368,13 @@ router.post('/orders/:id/payment-choice', ...roleGuard(request => request.app.lo
   response.json({ ok: true, order: await resolveOrder(store, updated, request.auth) });
 }));
 
-router.post('/orders/:id/status', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive', 'partner', 'partners'), asyncRoute(async (request, response) => {
+router.post('/orders/:id/status', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'partner', 'partners'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   const order = await scopedOrder(store, request, request.params.id);
   if (!order) return responseError(response, 'Order not found or access is not allowed.', 404);
   const role = roleSlug(request.auth);
   const isAdmin = ['admin', 'manager'].includes(role);
-  const isWorker = ['executive', 'partner', 'partners'].includes(role);
+  const isWorker = ['partner', 'partners'].includes(role);
   if (isWorker && Number(order.assigned_user_id) !== Number(request.auth.user.id)) return responseError(response, 'Only the assigned worker can update this job.', 403);
   const nextStatus = String(request.body.status || '').trim();
   const allowed = isAdmin
@@ -1430,7 +1419,7 @@ router.post('/orders/:id/assign', ...roleGuard(request => request.app.locals.sto
     return responseError(response, 'This job cannot be assigned in its current status.', 409);
   }
   const assigneeRole = await store.findOne('roles', { id: Number(assignee.role_id) });
-  if (!['executive', 'partner', 'partners'].includes(String(assigneeRole?.slug || '').toLowerCase())) return responseError(response, 'Choose an executive or partner account for assignment.');
+  if (!['partner', 'partners'].includes(String(assigneeRole?.slug || '').toLowerCase())) return responseError(response, 'Choose a partner account for assignment.');
   const updated = await store.update('orders', { id: Number(order.id) }, { assigned_user_id: assignee.id, status: 'assigned', assigned_by: request.auth.user.id, assigned_at: isoNow(), updated_at: isoNow() });
   const assigneeUrl = ['partner', 'partners'].includes(String(assigneeRole.slug || '').toLowerCase()) ? `/partner/jobs/${order.id}` : `/admin/orders/${order.id}`;
   await notify(store, { userId: assignee.id, title: 'Job assigned to you', message: `${order.order_no} has been assigned to your workflow.`, severity: 'info', url: assigneeUrl, orderId: order.id });
@@ -1445,7 +1434,7 @@ router.get('/admin/assignees', ...roleGuard(request => request.app.locals.store,
   const assignees = users
     .filter((user) => {
       const slug = String(roleById.get(Number(user.role_id))?.slug || '').toLowerCase();
-      return ['executive', 'partner', 'partners'].includes(slug) && user.is_active !== 0 && user.is_active !== '0';
+      return ['partner', 'partners'].includes(slug) && user.is_active !== 0 && user.is_active !== '0';
     })
     .map((user) => ({ ...safeUser(user), role: roleById.get(Number(user.role_id))?.slug || '' }));
   response.json({ ok: true, assignees });
@@ -1781,11 +1770,7 @@ router.get('/notifications/stream', authRequired((request) => request.app.locals
 router.get('/support/conversations', authRequired((request) => request.app.locals.store), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   const role = roleSlug(request.auth);
-  const filter = isGlobalRole(request.auth)
-    ? {}
-    : role === 'executive'
-      ? { $or: [{ requester_user_id: Number(request.auth.user.id) }, { assigned_to_user_id: Number(request.auth.user.id) }] }
-      : { requester_user_id: Number(request.auth.user.id) };
+  const filter = isGlobalRole(request.auth) ? {} : { requester_user_id: Number(request.auth.user.id) };
   const conversations = await store.find('support_conversations', filter, { sort: { id: -1 }, limit: 50 });
   response.json({ ok: true, conversations });
 }));
@@ -1822,7 +1807,7 @@ router.get('/support/conversations/:id/messages', authRequired((request) => requ
   const role = roleSlug(request.auth);
   const canAccess = isGlobalRole(request.auth)
     || Number(conversation.requester_user_id) === Number(request.auth.user.id)
-    || (role === 'executive' && Number(conversation.assigned_to_user_id) === Number(request.auth.user.id));
+;
   if (!canAccess) return responseError(response, 'Conversation access is not allowed.', 403);
   const messages = await store.find('support_messages', { conversation_id: conversation.id }, { sort: { id: 1 } });
   response.json({ ok: true, conversation, messages });
@@ -1833,7 +1818,7 @@ router.post('/support/conversations/:id/messages', authRequired((request) => req
   const conversation = await store.findOne('support_conversations', { id: Number(request.params.id) });
   if (!conversation) return responseError(response, 'Conversation not found.', 404);
   const role = roleSlug(request.auth);
-  const isSupport = isGlobalRole(request.auth) || (role === 'executive' && Number(conversation.assigned_to_user_id) === Number(request.auth.user.id));
+  const isSupport = isGlobalRole(request.auth);
   const canAccess = isSupport || Number(conversation.requester_user_id) === Number(request.auth.user.id);
   if (!canAccess) return responseError(response, 'Conversation access is not allowed.', 403);
   const messageText = String(request.body.message || '').trim();
@@ -2006,7 +1991,7 @@ router.get('/partner/dashboard', ...roleGuard(request => request.app.locals.stor
 }));
 
 const collectionWhitelist = new Set([
-  'activity_logs', 'activity_notification_reads', 'clients', 'coupon_redemptions', 'coupons', 'customer_details', 'executive_order_payouts', 'executive_payment_profiles', 'executive_salary_payments', 'faqs', 'grow_ranking_keywords', 'grow_ranking_logs', 'grow_ranking_tasks', 'invoices', 'leads', 'marketing_campaigns', 'intelligence_models', 'notifications', 'notification_logs', 'notification_manager', 'notification_templates', 'notification_workflows', 'notification_user_reads', 'orders', 'order_documents', 'order_messages', 'order_workflow_reminder_logs', 'partner_activity_logs', 'partner_client_portal_access', 'partner_coupons', 'partner_coupon_redemptions', 'partner_documents', 'partner_leads', 'partner_messages', 'partner_notifications', 'partner_orders', 'partner_order_documents', 'partner_profiles', 'partner_staff', 'partner_subscriptions', 'partner_subscription_requests', 'partner_tasks', 'payments', 'permission_catalog', 'roles', 'seo_keywords', 'services', 'service_applications', 'service_banners', 'service_benefits', 'service_categories', 'service_requirements', 'service_reviews', 'service_types', 'sidebar_menus', 'support_conversations', 'support_messages', 'tax_rules', 'testimonials', 'users', 'user_push_tokens', 'user_roles', 'website_settings'
+  'activity_logs', 'activity_notification_reads', 'clients', 'coupon_redemptions', 'coupons', 'customer_details', 'faqs', 'grow_ranking_keywords', 'grow_ranking_logs', 'grow_ranking_tasks', 'invoices', 'leads', 'marketing_campaigns', 'intelligence_models', 'notifications', 'notification_logs', 'notification_manager', 'notification_templates', 'notification_workflows', 'notification_user_reads', 'orders', 'order_documents', 'order_messages', 'order_workflow_reminder_logs', 'partner_activity_logs', 'partner_client_portal_access', 'partner_coupons', 'partner_coupon_redemptions', 'partner_documents', 'partner_leads', 'partner_messages', 'partner_notifications', 'partner_orders', 'partner_order_documents', 'partner_profiles', 'partner_staff', 'partner_subscriptions', 'partner_subscription_requests', 'partner_tasks', 'payments', 'permission_catalog', 'roles', 'seo_keywords', 'services', 'service_applications', 'service_banners', 'service_benefits', 'service_categories', 'service_requirements', 'service_reviews', 'service_types', 'sidebar_menus', 'support_conversations', 'support_messages', 'tax_rules', 'testimonials', 'users', 'user_push_tokens', 'user_roles', 'website_settings'
 ]);
 
 const adminOnlyCollections = new Set(['roles', 'user_roles', 'permission_catalog', 'users', 'website_settings']);
@@ -2093,7 +2078,7 @@ router.delete('/admin/collections/:collection/:id', ...roleGuard(request => requ
 router.get('/admin/users', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   const users = await store.find('users', {}, { sort: { id: -1 } });
-  const roles = await store.find('roles', {});
+  const roles = (await store.find('roles', {})).filter((role) => !isExecutiveRole(role));
   const rolesById = new Map(roles.map((role) => [Number(role.id), role]));
   response.json({ ok: true, users: users.map((user) => ({ ...safeUser(user), role: rolesById.get(Number(user.role_id)) || null })) });
 }));
@@ -2307,16 +2292,7 @@ router.patch('/admin/coupons/:id', ...roleGuard(request => request.app.locals.st
   response.json({ ok: true, coupon: normalizeCoupon(coupon, 'coupons') });
 }));
 
-router.get('/executive/payouts', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive'), asyncRoute(async (request, response) => {
-  const store = request.app.locals.store;
-  const filter = isGlobalRole(request.auth)
-    ? {}
-    : { executive_user_id: Number(request.auth.user.id) };
-  const rows = await store.find('executive_order_payouts', filter, { sort: { id: -1 } });
-  response.json({ ok: true, rows, total: rows.length });
-}));
-
-router.get('/admin/reports', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive'), asyncRoute(async (request, response) => {
+router.get('/admin/reports', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   let orders = await store.find('orders', allowedOrderFilter(request.auth), { sort: { id: 1 } });
   const statuses = Object.entries(orders.reduce((summary, order) => { summary[order.status || 'submitted'] = (summary[order.status || 'submitted'] || 0) + 1; return summary; }, {})).map(([status, total]) => ({ status, label: statusLabel(status), total }));
@@ -2328,7 +2304,7 @@ router.get('/admin/reports', ...roleGuard(request => request.app.locals.store, '
   response.json({ ok: true, summary: { orders: orders.length, revenue, average: orders.length ? Math.round(revenue / orders.length) : 0, completed: orders.filter((order) => order.status === 'completed').length }, statuses, topServices, orders });
 }));
 
-router.get('/admin/reports.csv', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive'), asyncRoute(async (request, response) => {
+router.get('/admin/reports.csv', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
   const orders = await request.app.locals.store.find('orders', allowedOrderFilter(request.auth), { sort: { id: 1 } });
   const rows = [['Order', 'Client ID', 'Service ID', 'Amount', 'Status', 'Payment Status', 'Created At'], ...orders.map((order) => [order.order_no, order.client_id, order.service_id, order.payable_amount || order.fee_amount, order.status, order.payment_status, order.created_at])];
   const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
@@ -2467,7 +2443,7 @@ router.post('/orders/:id/messages', authRequired((request) => request.app.locals
 }));
 
 // Complete the legacy document workflow: wrong-document feedback, reuploads, and final outputs.
-router.post('/orders/:id/documents/:documentId/status', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive'), asyncRoute(async (request, response) => {
+router.post('/orders/:id/documents/:documentId/status', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   const order = await store.findOne('orders', { id: Number(request.params.id) });
   const document = await store.findOne('order_documents', { id: Number(request.params.documentId), order_id: Number(request.params.id) });
@@ -2523,7 +2499,7 @@ router.post('/orders/:id/documents/:documentId/reupload', authRequired((request)
   response.status(201).json({ ok: true, document: replacement });
 }));
 
-router.post('/orders/:id/output', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive', 'partner', 'partners'), upload.single('file'), asyncRoute(async (request, response) => {
+router.post('/orders/:id/output', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'partner', 'partners'), upload.single('file'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
   const order = await store.findOne('orders', { id: Number(request.params.id) });
   if (!order) return responseError(response, 'Order not found.', 404);
@@ -2566,7 +2542,8 @@ router.get('/orders/:id/activity', authRequired((request) => request.app.locals.
 // Role and permission administration.
 router.get('/admin/roles', ...permissionGuard(request => request.app.locals.store, 'users.roles.manage'), asyncRoute(async (request, response) => {
   const store = request.app.locals.store;
-  const [roles, assignments, storedPermissions] = await Promise.all([store.find('roles', {}, { sort: { id: 1 } }), store.find('user_roles', {}), store.find('permission_catalog', {}, { sort: { id: 1 } })]);
+  const [allRoles, assignments, storedPermissions] = await Promise.all([store.find('roles', {}, { sort: { id: 1 } }), store.find('user_roles', {}), store.find('permission_catalog', {}, { sort: { id: 1 } })]);
+  const roles = allRoles.filter((role) => !isExecutiveRole(role));
   const permissions = storedPermissions.length ? storedPermissions : permissionCatalogRows();
   response.json({ ok: true, roles: roles.map((role) => ({ ...role, users: assignments.filter((item) => Number(item.role_id) === Number(role.id)).length })), permissions });
 }));
@@ -2579,10 +2556,12 @@ router.post('/admin/users/:id/roles', ...permissionGuard(request => request.app.
   if (!roleIds.length) return responseError(response, 'At least one role is required.');
   const roles = await store.find('roles', { id: { $in: roleIds } });
   if (roles.length !== roleIds.length) return responseError(response, 'One or more roles are invalid.');
+  if (roles.some(isExecutiveRole)) return responseError(response, 'The Executive role is no longer available.');
   const current = await store.find('user_roles', { user_id: user.id });
   for (const assignment of current) await store.remove('user_roles', { id: assignment.id });
   for (const roleId of roleIds) await store.insert('user_roles', { user_id: user.id, role_id: roleId, created_at: isoNow(), updated_at: isoNow() });
   const primaryRoleId = Number(request.body.primary_role_id || roleIds[0]);
+  if (!roleIds.includes(primaryRoleId)) return responseError(response, 'The primary role must be included in the assigned roles.');
   const updated = await store.update('users', { id: user.id }, { role_id: primaryRoleId, updated_at: isoNow() });
   await recordAudit(store, request, { action: 'user.roles.updated', resourceType: 'user', resourceId: user.id, previousValue: { role_id: user.role_id }, newValue: { role_ids: roleIds, primary_role_id: primaryRoleId } });
   response.json({ ok: true, user: await currentUserResponse(store, updated) });
@@ -2718,7 +2697,7 @@ router.post('/admin/workflow/reminders/run', ...roleGuard(request => request.app
   response.json(await runWorkflowReminders(request.app.locals.store));
 }));
 
-router.get('/admin/activity', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive'), asyncRoute(async (request, response) => {
+router.get('/admin/activity', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
   const filter = request.query.order_id ? { order_id: Number(request.query.order_id) } : {};
   const activity = await request.app.locals.store.find('activity_logs', filter, { sort: { id: -1 }, limit: Math.min(500, Number(request.query.limit || 100)) });
   response.json({ ok: true, activity });
@@ -2837,7 +2816,8 @@ async function adminUserDetail(store, id) {
     store.find('activity_logs', { user_id: Number(user.id) }, { sort: { id: -1 }, limit: 100 }),
     store.find('sessions', { user_id: Number(user.id) }, { sort: { last_active_at: -1 }, limit: 20 })
   ]);
-  const roleById = new Map(roles.map((role) => [Number(role.id), role]));
+  const availableRoles = roles.filter((role) => !isExecutiveRole(role));
+  const roleById = new Map(availableRoles.map((role) => [Number(role.id), role]));
   const roleRows = assignments.map((row) => roleById.get(Number(row.role_id))).filter(Boolean);
   const userOrders = orders.filter((row) => Number(row.client_id) === Number(user.client_id) || Number(row.assigned_user_id) === Number(user.id) || Number(row.partner_id) === Number(user.partner_id || user.id));
   const orderIds = new Set(userOrders.map((row) => Number(row.id)));
@@ -2846,7 +2826,7 @@ async function adminUserDetail(store, id) {
   const userDocuments = documents.filter((row) => orderIds.has(Number(row.order_id)) || Number(row.uploaded_by) === Number(user.id));
   const completed = userOrders.filter((row) => ['completed', 'closed'].includes(String(row.status || '').toLowerCase())).length;
   const pending = userOrders.filter((row) => !['completed', 'closed', 'cancelled', 'rejected'].includes(String(row.status || '').toLowerCase())).length;
-  return { profile: { ...safeUser(user), role: roleById.get(Number(user.role_id)) || null }, roles: roleRows, available_roles: roles, workflow: { orders: userOrders.slice(0, 100), documents: userDocuments.slice(0, 100), notifications, activity: activity.slice(0, 100) }, payments: userPayments.slice(0, 100), invoices: userInvoices.slice(0, 100), sessions: sessions.map((row) => ({ id: row.id, device: row.device, browser: row.browser, ip_address: row.ip_address, last_active_at: row.last_active_at, created_at: row.created_at, revoked_at: row.revoked_at })), audit: audit.slice(0, 100), outlook: operationalOutlook({ pending, completed, total: userOrders.length, paid: userPayments.filter((row) => ['paid', 'verified', 'success'].includes(String(row.status || '').toLowerCase())).length }) };
+  return { profile: { ...safeUser(user), role: roleById.get(Number(user.role_id)) || null }, roles: roleRows, available_roles: availableRoles, workflow: { orders: userOrders.slice(0, 100), documents: userDocuments.slice(0, 100), notifications, activity: activity.slice(0, 100) }, payments: userPayments.slice(0, 100), invoices: userInvoices.slice(0, 100), sessions: sessions.map((row) => ({ id: row.id, device: row.device, browser: row.browser, ip_address: row.ip_address, last_active_at: row.last_active_at, created_at: row.created_at, revoked_at: row.revoked_at })), audit: audit.slice(0, 100), outlook: operationalOutlook({ pending, completed, total: userOrders.length, paid: userPayments.filter((row) => ['paid', 'verified', 'success'].includes(String(row.status || '').toLowerCase())).length }) };
 }
 
 router.get('/admin/users/:id', ...permissionGuard(request => request.app.locals.store, 'users.view'), asyncRoute(async (request, response) => {
@@ -2909,37 +2889,6 @@ router.get('/admin/partners/:id/workspace', ...roleGuard(request => request.app.
   const partner = await adminPartnerDetail(request.app.locals.store, request.params.id);
   if (!partner) return responseError(response, 'Partner user not found.', 404);
   response.json({ ok: true, partner });
-}));
-
-async function adminExecutiveRecords(store) {
-  const [users, roles, assignments, orders, payouts, paymentProfiles, salaries] = await Promise.all([
-    store.find('users', {}, { sort: { id: -1 } }), store.find('roles', {}), store.find('user_roles', {}), store.find('orders', {}, { sort: { id: -1 } }), store.find('executive_order_payouts', {}, { sort: { id: -1 } }), store.find('executive_payment_profiles', {}, { sort: { id: -1 } }), store.find('executive_salary_payments', {}, { sort: { id: -1 } })
-  ]);
-  const roleById = new Map(roles.map((role) => [Number(role.id), role]));
-  const executiveRoleIds = new Set(roles.filter((role) => String(role.slug || '').toLowerCase() === 'executive' || String(role.name || '').toLowerCase() === 'executive').map((role) => Number(role.id)));
-  const executiveIds = new Set(assignments.filter((row) => executiveRoleIds.has(Number(row.role_id))).map((row) => Number(row.user_id)));
-  users.filter((user) => executiveRoleIds.has(Number(user.role_id))).forEach((user) => executiveIds.add(Number(user.id)));
-  return users.filter((user) => executiveIds.has(Number(user.id))).map((user) => {
-    const ownOrders = orders.filter((row) => Number(row.assigned_user_id) === Number(user.id));
-    const ownPayouts = payouts.filter((row) => Number(row.executive_user_id) === Number(user.id));
-    const ownSalaries = salaries.filter((row) => Number(row.executive_user_id || row.user_id) === Number(user.id));
-    const completed = ownOrders.filter((row) => ['completed', 'closed'].includes(String(row.status || '').toLowerCase())).length;
-    const pending = ownOrders.filter((row) => !['completed', 'closed', 'cancelled', 'rejected'].includes(String(row.status || '').toLowerCase())).length;
-    const overdue = ownOrders.filter((row) => ['overdue', 'at_risk'].includes(String(row.sla_status || '').toLowerCase())).length;
-    return { id: Number(user.id), user: { ...safeUser(user), role: roleById.get(Number(user.role_id)) || null }, orders: ownOrders.slice(0, 100), payouts: ownPayouts, salary: ownSalaries, payment_profile: paymentProfiles.find((row) => Number(row.executive_user_id || row.user_id) === Number(user.id)) || null, stats: { total: ownOrders.length, completed, pending, overdue, payout_total: ownPayouts.reduce((sum, row) => sum + asNumber(row.amount), 0), salary_total: ownSalaries.reduce((sum, row) => sum + asNumber(row.amount || row.net_amount), 0) }, outlook: operationalOutlook({ pending, overdue, completed, total: ownOrders.length, paid: ownPayouts.filter((row) => String(row.status || '').toLowerCase() === 'paid').length }) };
-  });
-}
-
-router.get('/admin/executives', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
-  const executives = await adminExecutiveRecords(request.app.locals.store);
-  response.json({ ok: true, executives, total: executives.length });
-}));
-
-router.get('/admin/executives/:id', ...roleGuard(request => request.app.locals.store, 'admin', 'manager'), asyncRoute(async (request, response) => {
-  const executive = (await adminExecutiveRecords(request.app.locals.store)).find((row) => Number(row.id) === Number(request.params.id));
-  if (!executive) return responseError(response, 'Executive not found.', 404);
-  const [activity, audit] = await Promise.all([request.app.locals.store.find('activity_logs', { user_id: Number(executive.id) }, { sort: { id: -1 }, limit: 100 }), request.app.locals.store.find('audit_logs', { $or: [{ actor_user_id: Number(executive.id) }, { resource_type: 'user', resource_id: Number(executive.id) }] }, { sort: { id: -1 }, limit: 100 })]);
-  response.json({ ok: true, executive: { ...executive, workflow: { activity, audit } } });
 }));
 
 router.get('/admin/notification-workflows', ...roleGuard(request => request.app.locals.store, 'admin'), asyncRoute(async (request, response) => {

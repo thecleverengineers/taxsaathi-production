@@ -41,7 +41,7 @@ export default function OrderDetailPage({ partner = false, job = false }) {
   const [notice, setNotice] = useState(location.state?.message || '');
   const userRoles = [user?.role?.slug, ...(user?.roles || []).map((role) => role.slug)];
   const role = String(user?.role?.slug || '').toLowerCase();
-  const isStaff = userRoles.some((item) => ['admin', 'manager', 'executive'].includes(item));
+  const isStaff = userRoles.some((item) => ['admin', 'manager'].includes(item));
   const canReview = ['admin', 'manager'].includes(role);
   const orderPath = partner ? `/partner/orders/${id}` : `/orders/${id}`;
   const messagesPath = partner ? `/partner/orders/${id}/messages` : `/orders/${id}/messages`;

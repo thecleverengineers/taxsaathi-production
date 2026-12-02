@@ -1,4 +1,4 @@
-export const roleNames = ['Administrator', 'Manager', 'Executive', 'Partners', 'Client'];
+export const roleNames = ['Administrator', 'Manager', 'Partners', 'Client'];
 
 export function parseJson(value, fallback = null) {
   if (value && typeof value === 'object') return value;
@@ -137,7 +137,7 @@ export async function resolveOrder(store, order, viewer = null) {
     store.find('payments', { order_id: Number(order.id) }, { sort: { id: -1 } })
   ]);
   const viewerRole = String(viewer?.role?.slug || '').toLowerCase();
-  const canViewPrivateDocuments = ['admin', 'manager', 'executive'].includes(viewerRole);
+  const canViewPrivateDocuments = ['admin', 'manager'].includes(viewerRole);
   return {
     ...order,
     fee_amount: asNumber(order.fee_amount),
@@ -165,7 +165,6 @@ export function allowedOrderFilter(auth) {
   const user = auth?.user || {};
   if (role === 'admin' || role === 'manager') return {};
   if (role === 'client') return { client_id: Number(user.client_id || 0) };
-  if (role === 'executive') return { assigned_user_id: Number(user.id) };
   if (role === 'partners' || role === 'partner') {
     const ids = [...new Set([user.partner_id, user.id]
       .map(Number)

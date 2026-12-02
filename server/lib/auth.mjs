@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { effectivePermissions, allowPermissions as permissionMiddleware } from './rbac.mjs';
+import { effectivePermissions, allowPermissions as permissionMiddleware, isExecutiveRole } from './rbac.mjs';
 
 function jwtSecret() {
   const value = String(process.env.JWT_SECRET || '').trim();
@@ -18,6 +18,9 @@ function bearerToken(request) {
 
 export function publicUser(user, role = null, roles = [], permissions = effectivePermissions(roles)) {
   if (!user) return null;
+  const visibleRole = isExecutiveRole(role) ? null : role;
+  const visibleRoles = roles.filter((item) => !isExecutiveRole(item));
+  const visiblePermissions = effectivePermissions(visibleRoles);
   return {
     id: user.id,
     name: user.name,
@@ -26,11 +29,11 @@ export function publicUser(user, role = null, roles = [], permissions = effectiv
     client_id: user.client_id ?? null,
     partner_id: user.partner_id ?? null,
     role_id: user.role_id ?? null,
-    role: role
-      ? { id: role.id, name: role.name, slug: role.slug }
+    role: visibleRole
+      ? { id: visibleRole.id, name: visibleRole.name, slug: visibleRole.slug }
       : null,
-    roles: roles.map((item) => ({ id: item.id, name: item.name, slug: item.slug })),
-    permissions,
+    roles: visibleRoles.map((item) => ({ id: item.id, name: item.name, slug: item.slug })),
+    permissions: visiblePermissions,
     is_active: user.is_active
   };
 }
@@ -118,13 +121,13 @@ export function allowPermissions(...permissions) {
 }
 
 export function roleSlug(auth) {
-  const roles = (auth?.roles?.length ? auth.roles : [auth?.role]).filter(Boolean).map((role) => String(role.slug || '').toLowerCase());
-  const priority = ['admin', 'manager', 'executive', 'partner', 'partners', 'client'];
+  const roles = (auth?.roles?.length ? auth.roles : [auth?.role]).filter((role) => role && !isExecutiveRole(role)).map((role) => String(role.slug || '').toLowerCase());
+  const priority = ['admin', 'manager', 'partner', 'partners', 'client'];
   return priority.find((slug) => roles.includes(slug)) || roles[0] || 'client';
 }
 
 export function isStaff(auth) {
-  return ['admin', 'manager', 'executive'].includes(roleSlug(auth));
+  return ['admin', 'manager'].includes(roleSlug(auth));
 }
 
 export function setTokenCookie(response, token) {

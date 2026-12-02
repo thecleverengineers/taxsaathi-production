@@ -11,7 +11,7 @@ export default function OrdersPage({ partner = false }) {
   const [orders, setOrders] = useState(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
-  const isStaff = ['admin', 'manager', 'executive'].includes(user?.role?.slug);
+  const isStaff = ['admin', 'manager'].includes(user?.role?.slug);
   useEffect(() => { api(partner ? '/partner/orders' : '/orders').then((payload) => setOrders(payload.orders || [])).catch(() => setOrders([])); }, [partner]);
   const filtered = useMemo(() => (orders || []).filter((order) => (filter === 'all' || order.status === filter) && (!search || JSON.stringify(order).toLowerCase().includes(search.toLowerCase()))), [orders, filter, search]);
   if (!orders) return <PageLoader label="Loading orders…" />;

@@ -14,7 +14,7 @@ import DashboardHomePage from './pages/DashboardHomePage';
 import PartnerDashboardPage from './pages/PartnerDashboardPage';
 import CorporateWorkspacePage from './pages/CorporateWorkspacePage';
 import PartnerJobsPage from './pages/PartnerJobsPage';
-import WorkflowBoardPage, { StaffWorkloadPage } from './pages/WorkflowBoardPage';
+import WorkflowBoardPage from './pages/WorkflowBoardPage';
 import ClientDirectoryPage from './pages/ClientDirectoryPage';
 import AdminClientDetailPage from './pages/AdminClientDetailPage';
 import OrdersPage from './pages/OrdersPage';
@@ -23,9 +23,9 @@ import PaymentPage from './pages/PaymentPage';
 import SupportPage from './pages/SupportPage';
 import ProfilePage from './pages/ProfilePage';
 import { AboutPage, CalculatorPage, ContactPage, LegalPage } from './pages/PublicPages';
-import { AdminAuditPage, AdminContentPage, AdminNotificationsPage, AdminPartnersPage, AdminPaymentSettingsPage, AdminReportsPage, AdminServicesPage, AdminUsersPage, ExecutivePayoutsPage } from './pages/AdminPages';
+import { AdminAuditPage, AdminContentPage, AdminNotificationsPage, AdminPartnersPage, AdminPaymentSettingsPage, AdminReportsPage, AdminServicesPage, AdminUsersPage } from './pages/AdminPages';
 import AdminServiceDetailPage from './pages/AdminServiceDetailPage';
-import { AdminExecutiveDetailPage, AdminExecutivesPage, AdminIntelligencePage, AdminLeadDetailPage, AdminManagementPage, AdminMarketingPage, AdminNotificationWorkflowsPage, AdminPartnerProfilePage, AdminUserDetailPage } from './pages/AdminAdvancedPages';
+import { AdminIntelligencePage, AdminLeadDetailPage, AdminManagementPage, AdminMarketingPage, AdminNotificationWorkflowsPage, AdminPartnerProfilePage, AdminUserDetailPage } from './pages/AdminAdvancedPages';
 import AdvancedAdminPage from './pages/AdvancedAdminPage';
 
 function Protected({ children, roles }) {
@@ -73,12 +73,10 @@ export default function App() {
       <Route path="/support" element={<SupportPage />} />
       <Route path="/notifications" element={<AdminNotificationsPage />} />
       <Route path="/admin/workflow" element={<Protected roles={['admin','manager']}><WorkflowBoardPage /></Protected>} />
-      <Route path="/staff/workflow" element={<Protected roles={['executive']}><WorkflowBoardPage /></Protected>} />
       <Route path="/admin/clients" element={<Protected roles={['admin','manager']}><ClientDirectoryPage /></Protected>} />
       <Route path="/admin/clients/:id" element={<Protected roles={['admin','manager']}><AdminClientDetailPage /></Protected>} />
-      <Route path="/admin/staff" element={<Protected roles={['admin','manager']}><StaffWorkloadPage /></Protected>} />
-      <Route path="/admin/orders" element={<Protected roles={['admin', 'manager', 'executive']}><OrdersPage /></Protected>} />
-      <Route path="/admin/orders/:id" element={<Protected roles={['admin', 'manager', 'executive']}><OrderDetailPage /></Protected>} />
+      <Route path="/admin/orders" element={<Protected roles={['admin', 'manager']}><OrdersPage /></Protected>} />
+      <Route path="/admin/orders/:id" element={<Protected roles={['admin', 'manager']}><OrderDetailPage /></Protected>} />
       <Route path="/admin/users" element={<Protected roles={['admin', 'manager']}><AdminUsersPage /></Protected>} />
       <Route path="/admin/users/:id" element={<Protected roles={['admin', 'manager']}><AdminUserDetailPage /></Protected>} />
       <Route path="/admin/services/:id" element={<Protected roles={['admin', 'manager']}><AdminServiceDetailPage /></Protected>} />
@@ -86,10 +84,8 @@ export default function App() {
       <Route path="/admin/partners" element={<Protected roles={['admin', 'manager']}><AdminPartnersPage /></Protected>} />
       <Route path="/admin/partners/:id" element={<Protected roles={['admin', 'manager']}><AdminPartnerProfilePage /></Protected>} />
       <Route path="/admin/partners/:id/workspace" element={<Protected roles={['admin', 'manager']}><AdminPartnerProfilePage /></Protected>} />
-      <Route path="/admin/executive" element={<Protected roles={['admin', 'manager']}><AdminExecutivesPage /></Protected>} />
-      <Route path="/admin/executive/:id" element={<Protected roles={['admin', 'manager']}><AdminExecutiveDetailPage /></Protected>} />
-      <Route path="/admin/reports" element={<Protected roles={['admin', 'manager', 'executive']}><AdminReportsPage /></Protected>} />
-      <Route path="/admin/notifications" element={<Protected roles={['admin', 'manager', 'executive']}><AdminNotificationsPage /></Protected>} />
+      <Route path="/admin/reports" element={<Protected roles={['admin', 'manager']}><AdminReportsPage /></Protected>} />
+      <Route path="/admin/notifications" element={<Protected roles={['admin', 'manager']}><AdminNotificationsPage /></Protected>} />
       <Route path="/admin/audit" element={<Protected roles={['admin', 'manager']}><AdminAuditPage /></Protected>} />
       <Route path="/admin/services-page-builder" element={<Protected roles={['admin']}><ServicesPageBuilder /></Protected>} />
       <Route path="/admin/home-builder" element={<Protected roles={['admin']}><HomeBuilderPage /></Protected>} />
@@ -102,7 +98,6 @@ export default function App() {
       <Route path="/admin/operations/:section" element={<Protected roles={['admin', 'manager']}><AdvancedAdminPageWrapper /></Protected>} />
       <Route path="/admin/operations" element={<Protected roles={['admin', 'manager']}><AdvancedAdminPage /></Protected>} />
       <Route path="/admin/payment-settings" element={<Protected roles={['admin']}><AdminPaymentSettingsPage /></Protected>} />
-      <Route path="/executive/payouts" element={<Protected roles={['admin', 'manager', 'executive']}><ExecutivePayoutsPage /></Protected>} />
       <Route path="/admin/dashboard" element={<Navigate to="/dashboard" replace />} />
       <Route path="/admin/*" element={<Navigate to="/dashboard" replace />} />
     </Route>

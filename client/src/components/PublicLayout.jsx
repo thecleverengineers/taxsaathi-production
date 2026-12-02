@@ -164,7 +164,7 @@ export default function PublicLayout() {
   const navClass = ({ isActive }) => `public-nav-link ${isActive ? 'active' : ''}`;
   const closeMenus = () => { setSidebarOpen(false); setServicesOpen(false); };
   const role = user?.role?.slug || 'client';
-  const ordersPath = ['partner', 'partners'].includes(role) ? '/partner/orders' : ['admin', 'manager', 'executive'].includes(role) ? '/admin/orders' : '/client/orders';
+  const ordersPath = ['partner', 'partners'].includes(role) ? '/partner/orders' : ['admin', 'manager'].includes(role) ? '/admin/orders' : '/client/orders';
   const sidebarLinkClass = ({ isActive }) => `public-sidebar-link ${isActive ? 'active' : ''}`;
   // Authentication uses its own full-bleed responsive cover without the public header/footer.
   if (['/auth', '/register', '/forgot-password'].includes(location.pathname)) {

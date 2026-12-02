@@ -6,7 +6,7 @@ function stageFor(order) {
   if (!['paid', 'verified', 'approved'].includes(payment)) return 'payment_pending';
   if (status === 'submitted') return 'approval_pending';
   if (status === 'approved' && !order.assigned_user_id) return 'assignment_pending';
-  if (status === 'approved' || status === 'work_in_progress') return 'executive_work_pending';
+  if (status === 'approved' || status === 'work_in_progress') return 'delivery_pending';
   return 'completion_pending';
 }
 
@@ -27,7 +27,6 @@ export async function runWorkflowReminders(store, { now = new Date() } = {}) {
       const role = roleById.get(Number(user.role_id));
       const slug = String(role?.slug || '').toLowerCase();
       if (['admin', 'manager'].includes(slug)) return true;
-      if (slug === 'executive') return Number(order.assigned_user_id) === Number(user.id);
       if (slug === 'client') return Number(order.client_id) === Number(user.client_id);
       return false;
     });
