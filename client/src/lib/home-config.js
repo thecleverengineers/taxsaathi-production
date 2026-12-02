@@ -1,6 +1,6 @@
 export const HOME_SECTIONS = [
   ['hero', 'Hero carousel'], ['trust', 'Trust highlights'], ['video', 'Homepage film'],
-  ['services', 'Featured services'], ['categories', 'Hero service categories'],
+  ['categories', 'Hero service categories'],
   ['editorial', 'Editorial carousel'], ['workflow', 'How it works'],
   ['testimonials', 'Testimonials'], ['faq', 'FAQs'], ['cta', 'Final call to action']
 ];
@@ -35,9 +35,6 @@ export const DEFAULT_HOME = {
       mediaUrl: '/media/taxsaathi-intro.mp4', posterUrl: '', ctaLabel: 'Find your service', ctaLink: '/services',
       supportingText: 'Professional tax & compliance support', caption: 'WATCH THE TAX SAATHI FILM', metadata: 'FULL HD · UNMUTE TO HEAR AUDIO',
       autoplay: true, muted: true, loop: true },
-    services: { enabled: true, eyebrow: 'OUR SERVICES', title: 'Expert help, without the complexity.',
-      description: 'Explore available tax, filing, and business compliance services. Select a service to review details and requirements.',
-      actionLabel: 'All services', actionLink: '/services', limit: 6 },
     categories: { enabled: true, eyebrow: 'FIND YOUR SERVICE', title: 'A starting point for every need.',
       description: 'Choose a category to see the services available to you.', limit: 8 },
     editorial: { enabled: true, ctaLabel: 'Get Started', ctaLink: '/register', autoplayMs: 6500,
