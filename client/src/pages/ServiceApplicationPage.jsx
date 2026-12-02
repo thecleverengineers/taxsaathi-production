@@ -41,12 +41,12 @@ export default function ServiceApplicationPage() {
   const [form, setForm] = useState({
     customer_name: draft.customer_name || user?.name || '',
     pan_number: draft.pan_number || '',
-    mobile: draft.mobile || user?.phone || '',
-    email: draft.email || user?.email || ''
+    mobile: draft.mobile || '',
+    email: draft.email || ''
   });
   const [additionalNotes, setAdditionalNotes] = useState(draft.additional_notes || '');
   const [paymentChoice, setPaymentChoice] = useState(['upi', 'pay_later'].includes(draft.payment_choice) ? draft.payment_choice : '');
-  const [detailsUnlocked, setDetailsUnlocked] = useState(['upi', 'pay_later'].includes(draft.payment_choice));
+  const [detailsSubmitted, setDetailsSubmitted] = useState(Boolean(draft.details_submitted && draft.created_order_id));
   const createdOrderRef = useRef(draft.created_order_id || null);
   const createdOrderPayloadRef = useRef(null);
   const uploadedFileIdsRef = useRef(new Set());
@@ -80,12 +80,7 @@ export default function ServiceApplicationPage() {
 
   useEffect(() => {
     if (!user) return;
-    setForm((current) => ({
-      ...current,
-      customer_name: current.customer_name || user.name || '',
-      mobile: current.mobile || user.phone || '',
-      email: current.email || user.email || ''
-    }));
+    setForm((current) => ({ ...current, customer_name: current.customer_name || user.name || '' }));
   }, [user]);
 
   useEffect(() => {
@@ -110,9 +105,9 @@ export default function ServiceApplicationPage() {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function saveDraft() {
+  function saveDraft(overrides = {}) {
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ ...form, additional_notes: additionalNotes, client_id: chosenClientId, payment_choice: paymentChoice, created_order_id: createdOrderRef.current, idempotency_key: submissionKey }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ ...form, additional_notes: additionalNotes, client_id: chosenClientId, payment_choice: paymentChoice, details_submitted: detailsSubmitted, created_order_id: createdOrderRef.current, idempotency_key: submissionKey, ...overrides }));
     } catch {
       // Session storage can be unavailable in private browsing. Keep the in-memory form usable.
     }
@@ -164,44 +159,18 @@ export default function ServiceApplicationPage() {
   }
 
   function choosePayment(value) {
-    if (submitting || createdOrderRef.current) return;
+    if (submitting || !detailsSubmitted) return;
     setPaymentChoice(value);
-    setDetailsUnlocked(false);
     setMessage('');
-  }
-
-  function continueToJobDetails() {
-    if (!paymentChoice) {
-      feedback('Choose Pay with UPI or Pay Later before continuing.');
-      return;
-    }
-    if (!checkoutReady) {
-      feedback('Checkout is being updated. Please retry after the backend deployment is complete.');
-      return;
-    }
-    if (paymentChoice === 'upi' && !upiAvailable) {
-      feedback('UPI payment is not configured. Choose Pay Later for now, or contact support.');
-      return;
-    }
-    setDetailsUnlocked(true);
-    feedback('');
-    saveDraft();
+    saveDraft({ payment_choice: value, details_submitted: true });
   }
 
   async function submitOrder(event) {
     event.preventDefault();
     if (submitting) return;
     setMessage('');
-    if (!paymentChoice || !detailsUnlocked) {
-      feedback('Choose a payment method first, then continue to the job details.');
-      return;
-    }
-    if (!checkoutReady && !createdOrderRef.current) {
-      feedback('Checkout is temporarily unavailable while the backend update is pending. Please retry shortly.');
-      return;
-    }
-    if (paymentChoice === 'upi' && !upiAvailable && !createdOrderRef.current) {
-      feedback('UPI payment is temporarily unavailable. Choose Pay Later or contact support.');
+    if (checkoutReady !== true) {
+      feedback('Order checkout is temporarily unavailable. Please retry shortly.');
       return;
     }
     if (!user) {
@@ -216,24 +185,24 @@ export default function ServiceApplicationPage() {
     }
     const missing = requiredRequirements.filter((requirement) => !attachedFor(requirement.id).length);
     if (missing.length && !createdOrderRef.current) {
-      feedback(`Please add: ${missing.map((item) => item.label).join(', ')}`);
+      feedback('Please add: ' + missing.map((item) => item.label).join(', '));
       return;
     }
-    saveDraft();
+    saveDraft({ payment_choice: '', details_submitted: false });
     setSubmitting(true);
     try {
       let order = createdOrderPayloadRef.current;
       if (!order && createdOrderRef.current) {
-        const existing = await api(`/orders/${createdOrderRef.current}`, { timeoutMs: 45000 });
+        const existing = await api('/orders/' + createdOrderRef.current, { timeoutMs: 45000 });
         order = existing.order;
       }
       if (!order) {
         const contactNotes = [
           'Customer contact details:',
-          `Name as per PAN: ${form.customer_name.trim()}`,
-          `PAN Number: ${form.pan_number.trim().toUpperCase()}`,
-          `Mobile Number: ${form.mobile.trim()}`,
-          `Email Address: ${form.email.trim()}`
+          'Name as per PAN: ' + form.customer_name.trim(),
+          'PAN Number: ' + form.pan_number.trim().toUpperCase(),
+          'Mobile Number: ' + form.mobile.trim(),
+          'Email Address: ' + form.email.trim()
         ].join('\n');
         const result = await api('/orders', {
           method: 'POST',
@@ -242,7 +211,7 @@ export default function ServiceApplicationPage() {
             service_id: service.id,
             client_id: chosenClientId ? Number(chosenClientId) : null,
             idempotency_key: submissionKey,
-            payment_choice: paymentChoice,
+            payment_choice: 'pending',
             financial_year: '2026-27',
             notes: [contactNotes, additionalNotes.trim()].filter(Boolean).join('\n\n'),
             customer_name: form.customer_name.trim(),
@@ -255,7 +224,7 @@ export default function ServiceApplicationPage() {
         if (!order?.id) throw new Error('The order was not confirmed. Please retry using the same form.');
         createdOrderRef.current = order.id;
         createdOrderPayloadRef.current = order;
-        saveDraft();
+        saveDraft({ payment_choice: '', details_submitted: false });
       }
       if (!order?.id) throw new Error('Unable to retrieve the created order. Please contact support.');
       for (const document of documents) {
@@ -264,24 +233,74 @@ export default function ServiceApplicationPage() {
         body.append('file', document.file);
         body.append('label', document.requirement.label);
         body.append('requirement_id', document.requirement.id);
-        await api(`/orders/${order.id}/documents`, { method: 'POST', body, timeoutMs: 120000 });
+        await api('/orders/' + order.id + '/documents', { method: 'POST', body, timeoutMs: 120000 });
         uploadedFileIdsRef.current.add(document.id);
       }
+      setPaymentChoice('');
+      setDetailsSubmitted(true);
+      saveDraft({ payment_choice: '', details_submitted: true });
+      feedback('Job details submitted. Choose a payment method to finish.', 'success');
+    } catch (error) {
+      feedback(createdOrderRef.current
+        ? 'Your order was created (ID ' + createdOrderRef.current + '), but the upload or confirmation did not finish. ' + error.message + ' Retry to continue the same order, or open the order to upload missing documents.'
+        : error.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function finalizePaymentChoice(event) {
+    event.preventDefault();
+    if (submitting) return;
+    setMessage('');
+    if (!createdOrderRef.current) {
+      feedback('Submit the job details before choosing a payment method.');
+      return;
+    }
+    if (!paymentChoice) {
+      feedback('Choose Pay with UPI or Pay Later to continue.');
+      return;
+    }
+    if (checkoutReady !== true) {
+      feedback('Payment options are temporarily unavailable. Please retry shortly.');
+      return;
+    }
+    if (paymentChoice === 'upi' && upiAvailable !== true) {
+      feedback('UPI payment is not configured. Choose Pay Later or contact support.');
+      return;
+    }
+    if (!user) {
+      goToAuth();
+      return;
+    }
+    const role = String(user.role?.slug || '').toLowerCase();
+    const isPartner = ['partner', 'partners'].includes(role);
+    if (!['client', 'admin', 'manager', 'partner', 'partners'].includes(role)) {
+      feedback('Sign in with a client or partner account to continue.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await api('/orders/' + createdOrderRef.current + '/payment-choice', {
+        method: 'POST',
+        body: { payment_choice: paymentChoice }
+      });
+      const order = result.order;
+      if (!order?.id) throw new Error('The payment choice was not confirmed. Please retry.');
       sessionStorage.removeItem(draftKey);
       const needsPayment = Boolean(order.payment_first && order.status === 'awaiting_payment');
       const target = isPartner
-        ? needsPayment ? `/partner/jobs/${order.id}/pay` : `/partner/jobs/${order.id}`
-        : needsPayment ? `/client/orders/${order.id}/pay` : `/client/orders/${order.id}`;
+        ? needsPayment ? '/partner/jobs/' + order.id + '/pay' : '/partner/jobs/' + order.id
+        : needsPayment ? '/client/orders/' + order.id + '/pay' : '/client/orders/' + order.id;
+      const orderLabel = order.order_no || 'Your job';
       navigate(target, {
         replace: true,
         state: { message: needsPayment
-          ? `${order.order_no || 'Your order'} was created. Complete UPI payment to activate processing.`
-          : `${order.order_no || 'Your job'} was submitted. ${paymentChoice === 'pay_later' ? 'Payment is deferred and remains outstanding.' : 'Your request is ready for review.'}` }
+          ? orderLabel + ' was submitted. Complete UPI payment to activate processing.'
+          : orderLabel + ' was submitted. ' + (paymentChoice === 'pay_later' ? 'Payment is deferred and remains outstanding.' : 'Your request is ready for review.') }
       });
     } catch (error) {
-      feedback(createdOrderRef.current
-        ? `Your order was created (ID ${createdOrderRef.current}), but the upload or confirmation did not finish. ${error.message} Retry to continue the same order, or open the order to upload missing documents.`
-        : error.message);
+      feedback(error.message);
     } finally {
       setSubmitting(false);
     }
@@ -309,102 +328,103 @@ export default function ServiceApplicationPage() {
             <div className="application-requirements">
               {requiredRequirements.map((requirement) => {
                 const attached = attachedFor(requirement.id).length;
-                return <div className={`application-requirement ${attached ? 'attached' : ''}`} key={requirement.id}>
+                return <div className={`application-requirement ${attached || detailsSubmitted ? 'attached' : ''}`} key={requirement.id}>
                   <span className="application-requirement-icon"><Icon name={requirementIcon(requirement.label)} size={14} /></span>
-                  <span><strong>{requirement.label}</strong><small>{requirement.help_text || 'A clear copy may be required.'}</small><em>{attached ? `${attached} FILE${attached > 1 ? 'S' : ''} ADDED` : 'NO FILE UPLOADED'}</em></span>
+                  <span><strong>{requirement.label}</strong><small>{requirement.help_text || 'A clear copy may be required.'}</small><em>{detailsSubmitted ? 'SUBMITTED' : attached ? `${attached} FILE${attached > 1 ? 'S' : ''} ADDED` : 'NO FILE UPLOADED'}</em></span>
                 </div>;
               })}
             </div>
           </div>
         </aside>
 
-        <form className="application-form-card" onSubmit={submitOrder}>
-          <div className="application-form-head">
-            <span className="application-step">STEP 1 · REQUIRED</span>
-            <h1>Choose payment method first</h1>
-            <p>Select how you want to pay for this service. Continue to the customer details and document upload only after making a selection.</p>
-          </div>
-          {message && <div className={`form-message ${messageType}`} role="alert">{message}
-            {createdOrderRef.current && <Link className="application-recover-link" to={['partner','partners'].includes(String(user?.role?.slug || '').toLowerCase()) ? `/partner/jobs/${createdOrderRef.current}` : `/client/orders/${createdOrderRef.current}`}>View created order <Icon name="arrow" size={14}/></Link>}
-          </div>}
-          <fieldset className="application-payment-choice-fieldset" aria-describedby="application-payment-choice-description">
-            <legend>Payment options <span>Choose one</span></legend>
-            <p id="application-payment-choice-description">{checkoutReady === null ? 'Checking available payment methods…' : checkoutReady ? 'No payment is taken on this screen. Your selection determines the next step after job submission.' : 'Checkout is being updated on the server. Payments and order submission will be available when the backend update is complete.'}</p>
-            <div className="application-payment-choice-grid">
-              <label className={`application-payment-choice ${paymentChoice === 'upi' ? 'selected' : ''}`}>
-                <input type="radio" name="payment_choice" value="upi" checked={paymentChoice === 'upi'} onChange={() => choosePayment('upi')} disabled={Boolean(createdOrderRef.current) || checkoutReady !== true || upiAvailable !== true} />
-                <span className="application-payment-choice-icon"><Icon name="wallet" size={21} /></span>
-                <span className="application-payment-choice-label"><strong>Pay with UPI</strong><small>{upiAvailable === null ? 'Checking payment availability…' : upiAvailable ? 'Submit the job, then pay using UPI and provide proof. Payment verification is required before work begins.' : 'UPI is not configured yet. Please select Pay Later or contact support.'}</small></span>
-                <Icon name="check" size={19} className="application-payment-choice-check" />
+        <form className="application-form-card" onSubmit={detailsSubmitted ? finalizePaymentChoice : submitOrder}>
+          {detailsSubmitted ? <>
+            <div className="application-form-head">
+              <span className="application-step">STEP 2 · REQUIRED</span>
+              <h1>Choose payment method</h1>
+              <p>Your job details and documents are submitted. Choose how you want to pay to finish your request.</p>
+            </div>
+            {message && <div className={'form-message ' + messageType} role="alert">{message}
+              {createdOrderRef.current && <Link className="application-recover-link" to={['partner','partners'].includes(String(user?.role?.slug || '').toLowerCase()) ? '/partner/jobs/' + createdOrderRef.current : '/client/orders/' + createdOrderRef.current}>View submitted job <Icon name="arrow" size={14}/></Link>}
+            </div>}
+            <section className="application-section application-payment-selection-summary" aria-label="Submitted job details">
+              <div className="application-section-heading"><span>Job details</span><small>Submitted</small></div>
+              <p>Your contact information and uploaded documents are saved. Select a payment method to continue.</p>
+            </section>
+            <fieldset className="application-payment-choice-fieldset" aria-describedby="application-payment-choice-description">
+              <legend>Payment options <span>Choose one</span></legend>
+              <p id="application-payment-choice-description">{checkoutReady === null ? 'Checking available payment methods…' : checkoutReady ? 'No payment is taken on this screen. You will continue to UPI payment or return to your job.' : 'Payment options are temporarily unavailable. Please retry shortly.'}</p>
+              <div className="application-payment-choice-grid">
+                <label className={'application-payment-choice ' + (paymentChoice === 'upi' ? 'selected' : '')}>
+                  <input type="radio" name="payment_choice" value="upi" checked={paymentChoice === 'upi'} onChange={() => choosePayment('upi')} disabled={submitting || checkoutReady !== true || upiAvailable !== true} />
+                  <span className="application-payment-choice-icon"><Icon name="wallet" size={21} /></span>
+                  <span className="application-payment-choice-label"><strong>Pay with UPI</strong><small>{upiAvailable === null ? 'Checking payment availability…' : upiAvailable ? 'Continue to UPI payment. Payment verification is required before work begins.' : 'UPI is not configured yet. Please select Pay Later or contact support.'}</small></span>
+                  <Icon name="check" size={19} className="application-payment-choice-check" />
+                </label>
+                <label className={'application-payment-choice ' + (paymentChoice === 'pay_later' ? 'selected' : '')}>
+                  <input type="radio" name="payment_choice" value="pay_later" checked={paymentChoice === 'pay_later'} onChange={() => choosePayment('pay_later')} disabled={submitting || checkoutReady !== true} />
+                  <span className="application-payment-choice-icon"><Icon name="file" size={21} /></span>
+                  <span className="application-payment-choice-label"><strong>Pay Later</strong><small>Finish the job submission now with payment outstanding. An unpaid invoice is recorded for follow-up.</small></span>
+                  <Icon name="check" size={19} className="application-payment-choice-check" />
+                </label>
+              </div>
+            </fieldset>
+            <button className="button primary full application-submit-button" type="submit" disabled={submitting || !paymentChoice || checkoutReady !== true || (paymentChoice === 'upi' && upiAvailable !== true)}>
+              {submitting ? <><span className="spinner" />Saving payment method…</> : <>{paymentChoice === 'upi' ? 'Finalize & continue to UPI' : paymentChoice === 'pay_later' ? 'Finalize · Pay Later' : 'Choose a payment method'} <Icon name="arrow" size={16} /></>}
+            </button>
+            <small className="application-footnote">{paymentChoice === 'upi' ? 'UPI payment and verification are required before processing.' : 'Payment will remain outstanding if you choose Pay Later.'}</small>
+          </> : <>
+            <div className="application-form-head">
+              <span className="application-step">STEP 1 · REQUIRED</span>
+              <h1>Submit job details</h1>
+              <p>Complete your details and upload the required documents. You will choose a payment method after submitting these details.</p>
+            </div>
+            {message && <div className={'form-message ' + messageType} role="alert">{message}
+              {createdOrderRef.current && <Link className="application-recover-link" to={['partner','partners'].includes(String(user?.role?.slug || '').toLowerCase()) ? '/partner/jobs/' + createdOrderRef.current : '/client/orders/' + createdOrderRef.current}>View created job <Icon name="arrow" size={14}/></Link>}
+            </div>}
+            {['partner','partners'].includes(String(user?.role?.slug || '').toLowerCase()) && <div className="workflow-inline-form">
+              <label>Linked client (optional)
+                <select className="input" value={chosenClientId} onChange={(event) => {
+                  const selected = event.target.value;
+                  setChosenClientId(selected);
+                  const client = partnerClients.find((item) => String(item.id) === selected);
+                  if (client) setForm((previous) => ({
+                    ...previous, customer_name: client.name || previous.customer_name,
+                    mobile: client.phone || previous.mobile, email: client.email || previous.email
+                  }));
+                }}>
+                  <option value="">Enter new client details manually</option>
+                  {partnerClients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.company_name ? ' · ' + client.company_name : ''}</option>)}
+                </select>
               </label>
-              <label className={`application-payment-choice ${paymentChoice === 'pay_later' ? 'selected' : ''}`}>
-                <input type="radio" name="payment_choice" value="pay_later" checked={paymentChoice === 'pay_later'} onChange={() => choosePayment('pay_later')} disabled={Boolean(createdOrderRef.current) || checkoutReady !== true} />
-                <span className="application-payment-choice-icon"><Icon name="file" size={21} /></span>
-                <span className="application-payment-choice-label"><strong>Pay Later</strong><small>Submit the job now with payment outstanding. An unpaid invoice is recorded for follow-up.</small></span>
-                <Icon name="check" size={19} className="application-payment-choice-check" />
-              </label>
-            </div>
-          </fieldset>
-          {!detailsUnlocked && <button type="button" className="button primary full application-continue-button" disabled={!paymentChoice || checkoutReady !== true || (paymentChoice === 'upi' && !upiAvailable)} onClick={continueToJobDetails}>
-            Continue to job details <Icon name="arrow" size={17} />
-          </button>}
-          {detailsUnlocked && <>
-          <div className="application-form-head application-form-head-second">
-            <span className="application-step">STEP 2</span>
-            <h2>Submit job details</h2>
-            <p>Complete your details and upload required documents. Your payment choice is <strong>{paymentChoice === 'upi' ? 'Pay with UPI' : 'Pay Later'}</strong>.</p>
-          </div>
-          {['partner','partners'].includes(String(user?.role?.slug || '').toLowerCase()) && <div className="workflow-inline-form">
-            <label>Linked client (optional)
-              <select className="input" value={chosenClientId} onChange={(event) => {
-                const selected = event.target.value;
-                setChosenClientId(selected);
-                const client = partnerClients.find((item) => String(item.id) === selected);
-                if (client) setForm((previous) => ({
-                  ...previous, customer_name: client.name || previous.customer_name,
-                  mobile: client.phone || previous.mobile, email: client.email || previous.email
-                }));
-              }}>
-                <option value="">Enter new client details manually</option>
-                {partnerClients.map((client) => <option key={client.id} value={client.id}>{client.name}{client.company_name ? ' · ' + client.company_name : ''}</option>)}
-              </select>
-            </label>
-            <small>Manage your records in the <Link to="/partner/clients">partner client directory</Link>.</small>
-          </div>}
-          <section className="application-section application-payment-selection-summary" aria-label="Selected payment method">
-            <div className="application-section-heading"><span>Payment selection</span><small>{paymentChoice === 'upi' ? 'UPI payment required after submission' : 'Payment deferred'}</small></div>
-            <p>{paymentChoice === 'upi' ? 'After submission, you will be taken to the UPI payment page. The team begins processing after payment verification.' : 'Your job can be submitted without paying immediately. The amount remains unpaid and will be tracked for later settlement.'}</p>
-          </section>
-
-          <section className="application-section">
-            <label className="application-label" htmlFor="additional-notes">Additional Notes</label>
-            <textarea id="additional-notes" className="application-control application-textarea" value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Mention any important context for this filing" />
-          </section>
-
-          <section className="application-section">
-            <div className="application-section-heading"><span>Customer Contact Details</span><small>These details are used for order updates and payment follow-up.</small></div>
-            <div className="application-fields-grid">
-              <label className="application-label">Name as per PAN<input className="application-control" required value={form.customer_name} onChange={(event) => updateField('customer_name', event.target.value)} placeholder="Enter name exactly as per PAN" /></label>
-              <label className="application-label">PAN Number<input className="application-control" required value={form.pan_number} onChange={(event) => updateField('pan_number', event.target.value.toUpperCase())} placeholder="ABCDE1234F" maxLength={10} /></label>
-              <label className="application-label">Mobile Number<input className="application-control" required inputMode="tel" value={form.mobile} onChange={(event) => updateField('mobile', event.target.value)} placeholder="Enter mobile number" /></label>
-              <label className="application-label">Email Address<input className="application-control" required type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="Enter email address" /></label>
-            </div>
-          </section>
-
-          <section className="application-section application-upload-section">
-            <div className="application-section-heading"><span>Upload Documents</span><small>Select the document type, choose the file, and add it before final submission.</small></div>
-            <div className="application-upload-row">
-              <label className="application-label">Select Document<select className="application-control" value={selectedRequirement} onChange={(event) => setSelectedRequirement(event.target.value)} disabled={!requirements.length}><option value="">Choose document type</option>{requirements.map((requirement) => <option value={requirement.id} key={requirement.id}>{requirement.label}</option>)}</select></label>
-              <label className="application-label">Choose File<span className="application-file-picker"><span>{selectedRequirement ? 'Choose file — added automatically' : 'Select document type first'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={!selectedRequirement} multiple={isActive(requirements.find((item) => String(item.id) === String(selectedRequirement))?.allow_multiple)} onChange={handleFileChange} /></span></label>
-            </div>
-            <div className="application-documents-box">
-              <span className="application-documents-title">DOCUMENTS ADDED BEFORE FINAL SUBMISSION</span>
-              {documents.length ? <div className="application-added-list">{documents.map((document, index) => <div className="application-added-document" key={`${document.requirement.id}-${document.file.name}-${index}`}><span><Icon name="file" size={14} /><strong>{document.requirement.label}</strong><small>{document.file.name}</small></span><button type="button" aria-label={`Remove ${document.file.name}`} onClick={() => removeDocument(index)}><Icon name="close" size={14} /></button></div>)}</div> : <div className="application-no-documents">No documents added yet.</div>}
-            </div>
-          </section>
-
-          <button className="button primary full application-submit-button" type="submit" disabled={submitting}>{submitting ? <><span className="spinner" />{createdOrderRef.current ? 'Uploading documents…' : 'Submitting order…'}</> : <>{createdOrderRef.current ? 'Retry remaining uploads' : paymentChoice === 'upi' ? 'Submit & Continue to UPI' : 'Submit Job · Pay Later'} <Icon name="arrow" size={16} /></>}</button>
-          <small className="application-footnote">Your job will appear in your client or partner workspace. {paymentChoice === 'upi' ? 'UPI payment and verification are required before processing.' : 'Payment will be due later.'} You can upload additional documents from the order page.</small>
+              <small>Manage your records in the <Link to="/partner/clients">partner client directory</Link>.</small>
+            </div>}
+            <section className="application-section">
+              <label className="application-label" htmlFor="additional-notes">Additional Notes</label>
+              <textarea id="additional-notes" className="application-control application-textarea" value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Mention any important context for this filing" />
+            </section>
+            <section className="application-section">
+              <div className="application-section-heading"><span>Customer Contact Details</span><small>These details are used for job updates and payment follow-up.</small></div>
+              <div className="application-fields-grid">
+                <label className="application-label">Name as per PAN<input className="application-control" required value={form.customer_name} onChange={(event) => updateField('customer_name', event.target.value)} placeholder="Enter name exactly as per PAN" /></label>
+                <label className="application-label">PAN Number<input className="application-control" required value={form.pan_number} onChange={(event) => updateField('pan_number', event.target.value.toUpperCase())} placeholder="ABCDE1234F" maxLength={10} /></label>
+                <label className="application-label">Mobile Number<input className="application-control" required inputMode="tel" value={form.mobile} onChange={(event) => updateField('mobile', event.target.value)} placeholder="Enter mobile number" /></label>
+                <label className="application-label">Email Address (optional)<input className="application-control" type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="Enter email address (optional)" /></label>
+              </div>
+            </section>
+            <section className="application-section application-upload-section">
+              <div className="application-section-heading"><span>Upload Documents</span><small>Select the document type, choose the file, and add it before final submission.</small></div>
+              <div className="application-upload-row">
+                <label className="application-label">Select Document<select className="application-control" value={selectedRequirement} onChange={(event) => setSelectedRequirement(event.target.value)} disabled={!requirements.length}><option value="">Choose document type</option>{requirements.map((requirement) => <option value={requirement.id} key={requirement.id}>{requirement.label}</option>)}</select></label>
+                <label className="application-label">Choose File<span className="application-file-picker"><span>{selectedRequirement ? 'Choose file — added automatically' : 'Select document type first'}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={!selectedRequirement} multiple={isActive(requirements.find((item) => String(item.id) === String(selectedRequirement))?.allow_multiple)} onChange={handleFileChange} /></span></label>
+              </div>
+              <div className="application-documents-box">
+                <span className="application-documents-title">DOCUMENTS ADDED BEFORE FINAL SUBMISSION</span>
+                {documents.length ? <div className="application-added-list">{documents.map((document, index) => <div className="application-added-document" key={document.requirement.id + '-' + document.file.name + '-' + index}><span><Icon name="file" size={14} /><strong>{document.requirement.label}</strong><small>{document.file.name}</small></span><button type="button" aria-label={'Remove ' + document.file.name} onClick={() => removeDocument(index)}><Icon name="close" size={14} /></button></div>)}</div> : <div className="application-no-documents">No documents added yet.</div>}
+              </div>
+            </section>
+            <button className="button primary full application-submit-button" type="submit" disabled={submitting}>{submitting ? <><span className="spinner" />{createdOrderRef.current ? 'Uploading documents…' : 'Submitting job details…'}</> : <>{createdOrderRef.current ? 'Retry remaining uploads' : 'Submit job details & finalize'} <Icon name="arrow" size={16} /></>}</button>
+            <small className="application-footnote">After submitting, you will select UPI or Pay Later. You can upload additional documents from the job page.</small>
           </>}
         </form>
       </div>
