@@ -140,6 +140,24 @@ router.get('/clients', authenticate, asyncRoute(async (req, res) => {
   return error(res, 'Client access is not allowed.', 403);
 }));
 
+router.get('/clients/:id', ...guard('admin', 'manager'), asyncRoute(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (!id) return error(res, 'Client id must be a positive integer.', 422);
+  const store = req.app.locals.store;
+  const client = await store.findOne('clients', { id });
+  if (!client) return error(res, 'Client not found.', 404);
+  const [orders, services] = await Promise.all([
+    store.find('orders', { client_id: id }, { sort: { id: -1 }, limit: 200 }),
+    store.find('services', {})
+  ]);
+  const serviceNames = new Map(services.map((service) => [Number(service.id), service.title]));
+  res.json({ ok: true, client: clientPublicFields(client), orders: orders.map((order) => ({
+    id: order.id, order_no: order.order_no || '', service: serviceNames.get(Number(order.service_id)) || 'Tax service',
+    status: order.status || 'submitted', payment_status: order.payment_status || 'pending',
+    amount: Number(order.payable_amount || order.fee_amount || 0), created_at: order.created_at || null
+  })) });
+}));
+
 router.post('/clients', ...guard('admin', 'manager', 'partner', 'partners'), asyncRoute(async (req, res) => {
   const store = req.app.locals.store;
   const name = safeText(req.body.name, 120);
