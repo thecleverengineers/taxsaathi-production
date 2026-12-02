@@ -21,7 +21,7 @@ export default function WorkspaceSearch({ navItems = [], role = 'client' }) {
   }, [navItems, query]);
 
   const orderBase = ['partner', 'partners'].includes(role) ? '/partner/jobs' :
-    ['admin', 'manager', 'executive'].includes(role) ? '/admin/orders' : '/client/orders';
+    ['admin', 'manager'].includes(role) ? '/admin/orders' : '/client/orders';
 
   useEffect(() => {
     function handleKeys(event) {
