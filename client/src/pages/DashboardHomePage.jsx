@@ -38,10 +38,9 @@ export default function DashboardHomePage() {
   const [reports, setReports] = useState(null);
   const role = user?.role?.slug || 'client';
   const isClient = role === 'client';
-  const isExecutive = role === 'executive';
   const isPartner = ['partner', 'partners'].includes(role);
   const isGlobal = ['admin', 'manager'].includes(role);
-  const needsReports = isGlobal || isExecutive;
+  const needsReports = isGlobal;
 
   useEffect(() => {
     if (isPartner) return;
@@ -65,18 +64,7 @@ export default function DashboardHomePage() {
       panelText: 'Review your order, payment state, documents, or support conversations.',
       actions: [['My orders', '/client/orders', 'orders'], ['Browse services', '/services', 'briefcase'], ['Support', '/support', 'support']]
     };
-    if (isExecutive) return {
-      eyebrow: 'Tax executive workspace',
-      title: 'Assigned work overview',
-      intro: 'Review assigned cases, update workflow progress, and follow your own performance.',
-      primary: { label: 'Assigned cases', to: '/admin/orders', icon: 'orders' },
-      secondary: { label: 'View my reports', to: '/admin/reports' },
-      orders: '/admin/orders',
-      orderLabel: 'Assigned cases',
-      panelTitle: 'Assigned workflow',
-      panelText: 'Only cases assigned to your executive account are included in this dashboard.',
-      actions: [['Assigned cases', '/admin/orders', 'orders'], ['My reports', '/admin/reports', 'bar'], ['My payouts', '/executive/payouts', 'wallet']]
-    };
+
     return {
       eyebrow: isGlobal ? `${user?.role?.name || 'Operations'} workspace` : 'Workspace',
       title: isGlobal ? 'Tax operations overview' : 'Workspace overview',
@@ -89,7 +77,7 @@ export default function DashboardHomePage() {
       panelText: 'Review workflow progress, payments, assignments, and operational activity.',
       actions: [['Orders', '/admin/orders', 'orders'], ['Reports', '/admin/reports', 'bar'], ['Notifications', '/notifications', 'bell']]
     };
-  }, [isClient, isExecutive, isGlobal, isPartner, role, user?.role?.name]);
+  }, [isClient, isGlobal, isPartner, role, user?.role?.name]);
 
   if (isPartner) return <Navigate to="/partner/dashboard" replace />;
   if (!data) return <PageLoader label="Loading your workspace…" />;
