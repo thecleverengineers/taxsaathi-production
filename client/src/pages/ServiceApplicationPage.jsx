@@ -408,8 +408,8 @@ export default function ServiceApplicationPage() {
               <div className="application-fields-grid">
                 <label className="application-label">Name as per PAN<input className="application-control" required value={form.customer_name} onChange={(event) => updateField('customer_name', event.target.value)} placeholder="Enter name exactly as per PAN" /></label>
                 <label className="application-label">PAN Number<input className="application-control" required value={form.pan_number} onChange={(event) => updateField('pan_number', event.target.value.toUpperCase())} placeholder="ABCDE1234F" maxLength={10} /></label>
-                <label className="application-label">Mobile Number<input className="application-control" required inputMode="tel" value={form.mobile} onChange={(event) => updateField('mobile', event.target.value)} placeholder="Enter mobile number" /></label>
-                <label className="application-label">Email Address (optional)<input className="application-control" type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="Enter email address (optional)" /></label>
+                <label className="application-label">Mobile Number<input className="application-control" required autoComplete="off" inputMode="tel" value={form.mobile} onChange={(event) => updateField('mobile', event.target.value)} placeholder="Enter mobile number" /></label>
+                <label className="application-label">Email Address (optional)<input className="application-control" type="email" autoComplete="off" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="Enter email address (optional)" /></label>
               </div>
             </section>
             <section className="application-section application-upload-section">
