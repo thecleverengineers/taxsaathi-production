@@ -16,11 +16,52 @@ export function AdminUsersPage() {
 }
 
 export function AdminServicesPage() {
-  const [services, setServices] = useState(null); const [editing, setEditing] = useState(null); const [message, setMessage] = useState('');
-  useEffect(() => { api('/admin/services').then((payload) => setServices(payload.services || [])).catch(() => setServices([])); }, []);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canManage = user?.role?.slug === 'admin';
+  const [services, setServices] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    api('/admin/services').then((payload) => setServices(payload.services || [])).catch(() => setServices([]));
+  }, []);
+
   if (!services) return <PageLoader />;
-  async function save(event) { event.preventDefault(); try { const result = editing.id ? await api(`/admin/services/${editing.id}`, { method: 'PATCH', body: editing }) : await api('/admin/services', { method: 'POST', body: editing }); setServices((current) => editing.id ? current.map((service) => service.id === editing.id ? { ...service, ...result.service } : service) : [...current, result.service]); setEditing(null); setMessage('Service saved.'); } catch (error) { setMessage(error.message); } }
-  return <div className="workspace-page"><PageIntro eyebrow="Catalogue management" title="Services" text="Edit the service catalogue that powers the public website and client applications." actions={<button className="button dark" onClick={() => setEditing({ title: '', filing_fee: 0, excerpt: '', description: '' })}><Icon name="plus" size={16} /> Add service</button>} />{message && <div className="form-message success">{message}</div>}<div className="admin-service-grid">{services.map((service) => <Link className="admin-service-card admin-service-link" key={service.id} to={'/admin/services/' + service.id} aria-label={'Manage ' + service.title}><div className="service-card-meta"><span>{service.category?.title || 'Service'}</span><StatusBadge value={service.is_active ? 'active' : 'inactive'} /></div><h3>{service.title}</h3><p>{service.excerpt || 'No excerpt configured.'}</p><div className="admin-service-bottom"><strong>{money(service.filing_fee)}</strong><span>Manage service <Icon name="chevronRight" size={15} /></span></div></Link>)}</div>{editing && <div className="modal-backdrop"><form className="modal-card" onSubmit={save}><div className="panel-heading"><div><span className="eyebrow">Catalogue editor</span><h3>{editing.id ? 'Edit service' : 'Add service'}</h3></div><button type="button" className="icon-link" onClick={() => setEditing(null)}><Icon name="close" /></button></div><label>Title<input required value={editing.title || ''} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label>Fee<input type="number" value={editing.filing_fee || 0} onChange={(event) => setEditing({ ...editing, filing_fee: event.target.value })} /></label><label>Excerpt<textarea value={editing.excerpt || ''} onChange={(event) => setEditing({ ...editing, excerpt: event.target.value })} /></label><label>Description<textarea rows="5" value={editing.description || ''} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><div className="inline-actions"><button type="button" className="button light" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save service</button></div></form></div>}</div>;
+
+  async function save(event) {
+    event.preventDefault();
+    try {
+      const result = await api('/admin/services', { method: 'POST', body: editing });
+      setServices((current) => [...current, result.service]);
+      setEditing(null);
+      setMessage('Service created.');
+      navigate('/admin/services/' + result.service.id);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  return <div className="workspace-page">
+    <PageIntro eyebrow="Catalogue management" title="Services" text="Open a service to manage its details and public catalogue content." actions={canManage && <button className="button dark" onClick={() => setEditing({ title: '', filing_fee: 0, excerpt: '', description: '' })}><Icon name="plus" size={16} /> Add service</button>} />
+    {message && <div className="form-message success">{message}</div>}
+    <div className="admin-service-grid">{services.map((service) =>
+      <Link className="admin-service-card admin-service-link" key={service.id} to={'/admin/services/' + service.id} aria-label={'Manage ' + service.title}>
+        <div className="service-card-meta"><span>{service.category?.title || 'Service'}</span><StatusBadge value={service.is_active ? 'active' : 'inactive'} /></div>
+        <h3>{service.title}</h3>
+        <p>{service.excerpt || 'No excerpt configured.'}</p>
+        <div className="admin-service-bottom"><strong>{money(service.filing_fee)}</strong><span>Manage service <Icon name="chevronRight" size={15} /></span></div>
+      </Link>
+    )}</div>
+    {canManage && editing && <div className="modal-backdrop"><form className="modal-card" onSubmit={save}>
+      <div className="panel-heading"><div><span className="eyebrow">Catalogue editor</span><h3>Add service</h3></div><button type="button" className="icon-link" onClick={() => setEditing(null)}><Icon name="close" /></button></div>
+      <label>Title<input required value={editing.title || ''} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label>
+      <label>Fee<input type="number" value={editing.filing_fee || 0} onChange={(event) => setEditing({ ...editing, filing_fee: event.target.value })} /></label>
+      <label>Excerpt<textarea value={editing.excerpt || ''} onChange={(event) => setEditing({ ...editing, excerpt: event.target.value })} /></label>
+      <label>Description<textarea rows="5" value={editing.description || ''} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>
+      <div className="inline-actions"><button type="button" className="button light" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Create service</button></div>
+    </form></div>}
+  </div>;
 }
 
 export function AdminReportsPage() {
