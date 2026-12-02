@@ -24,7 +24,7 @@ test('planning ignores non-allowlisted fields including assigned user and privat
 
 test('workflow order filter restricts customer, staff and partner visibility', () => {
   assert.deepEqual(allowedOrderFilter({ role: { slug: 'client' }, user: { client_id: 7 } }), { client_id: 7 });
-  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 13 } }), { assigned_user_id: 13 });
+  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 13 } }), { client_id: 0 });
   const partner = allowedOrderFilter({ role: { slug: 'partner' }, user: { id: 19, partner_id: 4 } });
   assert.equal(partner.$or.length, 2);
   assert.deepEqual(partner.$or[0], { partner_id: { $in: [4, 19] } });
