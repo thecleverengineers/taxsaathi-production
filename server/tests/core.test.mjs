@@ -19,16 +19,16 @@ test('slugify produces stable public service paths', () => {
 
 test('order visibility stays scoped by role', () => {
   assert.deepEqual(allowedOrderFilter({ role: { slug: 'client' }, user: { client_id: 12 } }), { client_id: 12 });
-  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 29 } }), { assigned_user_id: 29 });
+  assert.deepEqual(allowedOrderFilter({ role: { slug: 'executive' }, user: { id: 29 } }), { client_id: 0 });
   assert.deepEqual(allowedOrderFilter({ role: { slug: 'admin' }, user: { id: 1 } }), {});
 });
 
-test('permission evaluation supports configured role permissions and namespaces', () => {
+test('retired Executive roles cannot use configured permissions', () => {
   const auth = { roles: [{ slug: 'executive', permissions_json: '["cases.view","documents.*"]' }] };
-  assert.equal(hasPermission(auth, 'cases.view'), true);
-  assert.equal(hasPermission(auth, 'documents.verify'), true);
+  assert.equal(hasPermission(auth, 'cases.view'), false);
+  assert.equal(hasPermission(auth, 'documents.verify'), false);
   assert.equal(hasPermission(auth, 'billing.refund'), false);
-  assert.deepEqual(effectivePermissions(auth.roles), ['cases.view', 'documents.*']);
+  assert.deepEqual(effectivePermissions(auth.roles), []);
 });
 
 test('administrators retain full permission access', () => {
