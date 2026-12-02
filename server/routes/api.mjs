@@ -1239,10 +1239,14 @@ router.post('/orders', ...roleGuard(request => request.app.locals.store, 'admin'
   if (!isPartnerSubmission && !clientId) return responseError(response, 'A client profile is required before placing an order.');
   const fee = asNumber(service.filing_fee);
   let paymentChoice;
-  try {
-    paymentChoice = resolveOrderPaymentChoice(request.body.payment_choice, fee, submittingRole);
-  } catch (error) {
-    return responseError(response, error.message, 422);
+  if (String(request.body.payment_choice || '').trim().toLowerCase() === 'pending') {
+    paymentChoice = { payment_choice: 'pending', payment_first: false, payment_method: 'pending', payment_status: 'choice_required', status: 'submitted' };
+  } else {
+    try {
+      paymentChoice = resolveOrderPaymentChoice(request.body.payment_choice, fee, submittingRole);
+    } catch (error) {
+      return responseError(response, error.message, 422);
+    }
   }
   const paymentFirst = paymentChoice.payment_first;
   const idempotencyKey = String(request.body.idempotency_key || '').trim().slice(0, 100);
@@ -1258,8 +1262,8 @@ router.post('/orders', ...roleGuard(request => request.app.locals.store, 'admin'
   }
   const customerName = String(request.body.customer_name || request.auth.user.name || '').trim();
   const customerPan = String(request.body.pan_number || '').trim().toUpperCase();
-  const customerMobile = String(request.body.customer_mobile || request.auth.user.phone || '').trim();
-  const customerEmail = String(request.body.customer_email || request.auth.user.email || '').trim();
+  const customerMobile = String(request.body.customer_mobile || '').trim();
+  const customerEmail = String(request.body.customer_email || '').trim();
   const latestTaxRule = await store.find('tax_rules', {}, { sort: { id: -1 }, limit: 1 });
   const contactNotes = [
     'Customer contact details:',
@@ -1310,6 +1314,69 @@ router.post('/orders', ...roleGuard(request => request.app.locals.store, 'admin'
   const submitterUrl = isPartnerSubmission ? `/partner/jobs/${order.id}` : `/client/orders/${order.id}`;
   await notify(store, { userId: request.auth.user.id, title: paymentFirst ? 'Payment required' : 'Job submitted', message: paymentFirst ? `${order.order_no} requires verified UPI payment before work begins.` : paymentChoice.payment_status === 'deferred' ? `${order.order_no} was submitted with Pay Later selected. Payment remains outstanding.` : `${order.order_no} has been submitted for assignment.`, severity: 'success', url: submitterUrl, orderId: order.id });
   response.status(201).json({ ok: true, order: await resolveOrder(store, order, request.auth) });
+}));
+
+router.post('/orders/:id/payment-choice', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'client', 'partner', 'partners'), asyncRoute(async (request, response) => {
+  const store = request.app.locals.store;
+  const order = await scopedOrder(store, request, request.params.id);
+  if (!order) return responseError(response, 'Order not found or access is not allowed.', 404);
+  if (!ownsOrder(order, request.auth) && !isStaff(request.auth)) return responseError(response, 'Only the job owner can choose a payment method.', 403);
+  if (!['submitted', 'awaiting_payment'].includes(String(order.status || '').toLowerCase())) return responseError(response, 'Payment method can only be selected after job details are submitted.', 409);
+  const currentPaymentStatus = String(order.payment_status || '').toLowerCase();
+  if (completedPayment(currentPaymentStatus) || ['initiated', 'pending_review'].includes(currentPaymentStatus)) {
+    return responseError(response, 'A payment has already started or is under review. The payment method cannot be changed.', 409);
+  }
+  let paymentChoice;
+  try {
+    paymentChoice = resolveOrderPaymentChoice(request.body.payment_choice, asNumber(order.payable_amount || order.fee_amount), roleSlug(request.auth));
+  } catch (error) {
+    return responseError(response, error.message, 422);
+  }
+  if (paymentChoice.payment_first) {
+    const configured = paymentDetails(await settingsMap(store));
+    if (!configured.upi_id && !configured.qr_code && !configured.razorpay_enabled) {
+      return responseError(response, 'UPI payments are not configured yet. Choose Pay Later, or contact support.', 422);
+    }
+  }
+  const amount = asNumber(order.payable_amount || order.fee_amount);
+  if (paymentChoice.payment_status === 'deferred' && amount > 0) {
+    let invoice = await store.findOne('invoices', { order_id: order.id });
+    if (!invoice) {
+      invoice = await store.insert('invoices', {
+        order_id: order.id, client_id: order.client_id || null, partner_id: order.partner_id || null,
+        invoice_no: 'INV-' + String(order.id).padStart(5, '0'), issue_date: isoNow().slice(0, 10),
+        subtotal: amount, tax_percent: 0, tax_amount: 0, total_amount: amount, paid_amount: 0,
+        status: 'unpaid', notes: 'Customer selected Pay Later after submitting the job details.',
+        created_at: isoNow(), updated_at: isoNow()
+      });
+    } else {
+      await store.update('invoices', { id: invoice.id }, { status: 'unpaid', paid_amount: 0, notes: 'Customer selected Pay Later after submitting the job details.', updated_at: isoNow() });
+    }
+    const existingDeferred = await store.findOne('payments', { order_id: order.id, status: 'deferred' });
+    if (!existingDeferred) {
+      await store.insert('payments', {
+        invoice_id: invoice.id, order_id: order.id, amount, method: 'deferred', status: 'deferred',
+        submitted_by: request.auth.user.id, notes: 'Customer selected Pay Later after submitting the job details.',
+        created_at: isoNow(), updated_at: isoNow()
+      });
+    }
+  } else {
+    const deferredPayments = await store.find('payments', { order_id: order.id, status: 'deferred' });
+    await Promise.all(deferredPayments.map((payment) => store.update('payments', { id: payment.id }, {
+      status: 'cancelled', notes: 'Payment method changed before payment.', updated_at: isoNow()
+    })));
+  }
+  const updated = await store.update('orders', { id: order.id }, {
+    status: paymentChoice.status, payment_choice: paymentChoice.payment_choice,
+    payment_method: paymentChoice.payment_method, payment_status: paymentChoice.payment_status,
+    payment_first: paymentChoice.payment_first ? 1 : 0, updated_at: isoNow()
+  });
+  await recordAudit(store, request, {
+    action: 'order.payment_choice.updated', resourceType: 'order', resourceId: order.id,
+    previousValue: { payment_choice: order.payment_choice, payment_status: order.payment_status },
+    newValue: { payment_choice: paymentChoice.payment_choice, payment_status: paymentChoice.payment_status }
+  });
+  response.json({ ok: true, order: await resolveOrder(store, updated, request.auth) });
 }));
 
 router.post('/orders/:id/status', ...roleGuard(request => request.app.locals.store, 'admin', 'manager', 'executive', 'partner', 'partners'), asyncRoute(async (request, response) => {
