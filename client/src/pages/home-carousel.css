@@ -121,6 +121,54 @@
 .ts-image-hero-assurances{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:27px;color:#6a7180;font-size:11px;font-weight:650}
 .ts-image-hero-assurances span{display:inline-flex;align-items:center;gap:7px}
 .ts-image-hero-assurances svg{color:#ad7b2b}
+.ts-image-hero-categories{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+  max-width:670px;
+  margin-top:23px;
+}
+.ts-image-hero-category{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  min-height:43px;
+  padding:8px 11px;
+  border:1px solid rgba(20,48,83,.13);
+  border-radius:12px;
+  color:#293d56;
+  background:rgba(255,255,255,.78);
+  box-shadow:0 5px 16px rgba(15,39,69,.055);
+  text-decoration:none;
+  transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease;
+}
+.ts-image-hero-category:hover{
+  transform:translateY(-1px);
+  border-color:rgba(183,128,38,.48);
+  background:#fff;
+  box-shadow:0 8px 20px rgba(15,39,69,.09);
+}
+.ts-image-hero-category:focus-visible{outline:3px solid rgba(183,128,38,.45);outline-offset:2px}
+.ts-image-hero-category-icon{
+  display:grid;
+  place-items:center;
+  flex:0 0 27px;
+  width:27px;
+  height:27px;
+  border-radius:8px;
+  color:#bd7740;
+  background:#fff2e1;
+}
+.ts-image-hero-category strong{
+  flex:1 1 auto;
+  min-width:0;
+  color:#344357;
+  font-size:clamp(10px,.88vw,12px);
+  font-weight:700;
+  line-height:1.35;
+}
+.ts-image-hero-category>svg{flex:0 0 auto;color:#c17638}
 @media(max-width:1100px){
   .ts-image-hero-shell{gap:27px;min-height:500px}
   .ts-home .ts-image-hero h1{font-size:clamp(34px,4.05vw,48px)}
@@ -152,6 +200,10 @@
   .ts-home .ts-image-hero h1{font-size:clamp(31px,8.4vw,44px);line-height:1.15;letter-spacing:-.045em}
   .ts-home .ts-image-hero h1 em{margin-top:3px}
   .ts-image-hero-description{font-size:12px;line-height:1.7;margin-top:13px}
+  .ts-image-hero-categories{gap:7px;margin-top:18px}
+  .ts-image-hero-category{gap:7px;min-height:42px;padding:7px 8px;border-radius:10px}
+  .ts-image-hero-category-icon{flex-basis:24px;width:24px;height:24px}
+  .ts-image-hero-category strong{font-size:10px}
   .ts-image-hero-actions{gap:9px;margin-top:19px}
   .ts-image-hero-actions .ts-home-button{min-width:0;flex:1 1 calc(50% - 9px);padding:11px 9px;font-size:11px;min-height:44px}
   .ts-image-hero-nav{margin-top:19px;gap:8px}
